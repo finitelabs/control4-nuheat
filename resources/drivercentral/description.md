@@ -1,4 +1,4 @@
-<p><img src="https://drivercentral.io/images/companies/61/Nuheat/facts-strip-2400x136.png?1794365637000" alt="" width="1200" height="68" /></p>
+<p><img src="https://drivercentral.io/images/companies/61/Nuheat/facts-strip-1200x68.png?1796147408256" alt="" width="1200" height="68" /></p>
 
 ## Overview
 
