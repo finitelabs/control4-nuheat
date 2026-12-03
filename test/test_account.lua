@@ -189,6 +189,18 @@ T.eq(
 T.eq("the write is not echoed to the companion", lastSend("updateThermostat"), handoff)
 T.truthy("and a read-back is scheduled", timers.NuheatReadback)
 
+T.section("a companion's refresh is answered with its thermostat and the link state")
+sends = {}
+RFP.refreshThermostat(bindingId, "refreshThermostat", {})
+local again = lastSend("updateThermostat")
+T.eq("UPDATE_THERMOSTAT to that binding", again and again.idBinding, bindingId)
+T.eq("carrying the device object", again and JSON:decode(again.params.JSON).SerialNumber, "1234567")
+local linkState = lastSend("authStatus")
+T.eq("and the link state", linkState and linkState.params.LINKED, "true")
+sends = {}
+RFP.refreshThermostat(bindingId + 1, "refreshThermostat", {})
+T.eq("a binding with no thermostat is not answered", #sends, 0)
+
 T.section("a 429 pauses polling for Retry-After")
 apiStatus, apiHeaders = 429, { ["Retry-After"] = "120" }
 timers.NuheatPoll.callback()
