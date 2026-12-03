@@ -1,7 +1,7 @@
 -- Tests for drivers/nuheat_thermostat/driver.lua as an adapter over the account binding: a handoff shown as the
 -- thermostat and its properties, each command written up to the account on the device object as handed over, a
 -- read the cloud has not caught up with, a thermostat the cloud reports offline, the account's goOffline, the
--- Nuheat Account extras and Get Link, and the account unbound and bound again. The conformance run covers what
+-- Nuheat Account extras and Get Link with or without a thermostat, and the account unbound and bound again. The conformance run covers what
 -- the thermostat library does with the proxy.
 --
 -- Run from the driver root:
@@ -94,10 +94,41 @@ local function auth(linked, status, link)
   ReceivedFromProxy(ACCOUNT, "authStatus", { LINKED = tostring(linked), STATUS = status, LINK = link or "" })
 end
 
-T.section("the link state before the first handoff waits for it")
+--- The attributes of the object with `id` in an extras XML string.
+local function object(x, id)
+  return x:match('<object id="' .. id .. '"([^>]*)/>') or ""
+end
+
+T.section("the account's section shows before any thermostat is handed over")
+T.contains(
+  "the Nuheat Account extras",
+  (last(PROXY, "EXTRAS_SETUP_CHANGED") or {}).XML or "",
+  '<section label="Nuheat Account">'
+)
+T.contains(
+  "waiting for the account",
+  object((last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or "", "NuheatAccountStatus"),
+  'value="Waiting for the Nuheat account driver"'
+)
+T.eq("the banner points to Extras", last(PROXY, "MESSAGE_CHANGED"), { MESSAGE = "Sign in to Nuheat from Extras" })
 proxied = {}
-auth(true, "Linked")
+auth(false, "Signed out")
+T.contains(
+  "the account's status",
+  object((last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or "", "NuheatAccountStatus"),
+  'value="Signed out"'
+)
+T.contains(
+  "Get Link shown",
+  object((last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or "", "LinkNuheatAccount"),
+  'hidden="False"'
+)
 T.eq("the thermostat is not connected by it", last(PROXY, "CONNECTION"), nil)
+ReceivedFromProxy(PROXY, "THERMOSTAT_EXTRA_LinkNuheatAccount", {})
+T.eq("Get Link goes to the account", sentTo(ACCOUNT), { "linkAccount" })
+auth(true, "Linked")
+T.eq("linked: the banner cleared", last(PROXY, "MESSAGE_CHANGED"), { MESSAGE = "" })
+T.eq("and still not connected", last(PROXY, "CONNECTION"), nil)
 
 T.section("a handoff")
 handOver(device())
@@ -161,10 +192,6 @@ T.eq("Permanent is Manual", written() and written().Mode, 3)
 T.eq("at the setpoint shown", written() and written().SetPointTemp, 2300)
 
 T.section("the Nuheat Account extras follow the link state")
---- The attributes of the object with `id` in an extras XML string.
-local function object(x, id)
-  return x:match('<object id="' .. id .. '"([^>]*)/>') or ""
-end
 auth(false, "Open the link to sign in to Nuheat", "https://identity.mynuheat.com/connect/authorize?client_id=x&state=y")
 local state = (last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or ""
 T.contains("the status", object(state, "NuheatAccountStatus"), 'value="Open the link to sign in to Nuheat"')
@@ -202,8 +229,17 @@ ReceivedFromProxy(ACCOUNT, "goOffline", {})
 T.eq("is not connected", last(PROXY, "CONNECTION"), { CONNECTED = "false" })
 T.eq("Serial ID cleared", updates["Serial ID"], "")
 T.eq("Thermostat Name cleared", updates["Thermostat Name"], "")
+proxied = {}
 auth(false, "Signed out")
-T.eq("the link state that follows does not connect it", last(PROXY, "CONNECTION"), { CONNECTED = "false" })
+T.eq("the link state that follows does not connect it", last(PROXY, "CONNECTION"), nil)
+T.contains(
+  "but shows Get Link",
+  object((last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or "", "LinkNuheatAccount"),
+  'hidden="False"'
+)
+T.eq("and the banner", last(PROXY, "MESSAGE_CHANGED"), { MESSAGE = "Sign in to Nuheat from Extras" })
+ReceivedFromProxy(PROXY, "THERMOSTAT_EXTRA_LinkNuheatAccount", {})
+T.eq("Get Link goes to the account", sentTo(ACCOUNT), { "linkAccount" })
 proxied = {}
 ReceivedFromProxy(PROXY, "SET_MODE_HVAC", { MODE = "Off" })
 T.eq("a command then is not written", writes(), 0)
@@ -213,6 +249,11 @@ handOver(device())
 OBC[ACCOUNT](ACCOUNT, "NUHEAT_THERMOSTAT", false)
 T.eq("unbound: not connected", last(PROXY, "CONNECTION"), { CONNECTED = "false" })
 T.eq("Driver Status", updates["Driver Status"], "Waiting for thermostat")
+T.contains(
+  "the section waits for the account",
+  object((last(PROXY, "EXTRAS_STATE_CHANGED") or {}).XML or "", "NuheatAccountStatus"),
+  'value="Waiting for the Nuheat account driver"'
+)
 proxied = {}
 OBC[ACCOUNT](ACCOUNT, "NUHEAT_THERMOSTAT", true)
 T.eq("bound: the account is asked", sentTo(ACCOUNT), { "refreshThermostat" })

@@ -33,6 +33,8 @@ local CONFIRM_WAIT_MS = 60 * 1000
 --- Resend an unconfirmed command this often: the cloud occasionally drops a write.
 local RETRY_MS = 12 * 1000
 
+--- The account status before the account driver tells it.
+local WAITING_FOR_ACCOUNT = "Waiting for the Nuheat account driver"
 --- The thermostat screen's banner while the account is not linked.
 local NOT_LINKED_MESSAGE = "Sign in to Nuheat from Extras"
 
@@ -46,47 +48,20 @@ local gDevice = nil
 local gConnected = false
 --- The account's link state, shown in the Nuheat Account extras.
 --- @type { linked: boolean, status: string, link: string }
-local gAuth = { linked = false, status = "Waiting for the Nuheat account driver", link = "" }
+local gAuth = { linked = false, status = WAITING_FOR_ACCOUNT, link = "" }
 
---- The thermostat: heat-only, on the heat setpoint, holding through the device's own schedule modes.
+--- The thermostat beyond driver.xml: heat-only, on the heat setpoint, holding through the device's own schedule
+--- modes.
 --- @type ThermostatDevice
 local DEVICE = {
-  setpoints = "heat",
-  ranges = { heat = { min = Nuheat.MIN_C, max = Nuheat.MAX_C } },
   step = 0.5,
   temperatureStep = 0.5,
-  hvacModes = { "Off", "Heat" },
-  holdModes = Nuheat.HOLD_MODES,
-  extras = {
-    {
-      label = "Nuheat Account",
-      objects = {
-        { type = "text", id = "NuheatAccountStatus", label = "Nuheat Account" },
-        { type = "button", id = "LinkNuheatAccount", label = "Link Nuheat Account", buttontext = "Get Link" },
-        { type = "text", id = "NuheatAuthLink", label = "Open this link to sign in" },
-      },
-    },
-  },
   feedback = { waitMs = CONFIRM_WAIT_MS, retryMs = RETRY_MS },
 }
 
 --- @param status string
 local function updateStatus(status)
   UpdateProperty("Driver Status", status)
-end
-
---- A report with the account's link state: the status always, Get Link while unlinked, and the link while one
---- waits to be opened.
---- @param report ThermostatReport
---- @return ThermostatReport
-local function withAuth(report)
-  local linked, link = gAuth.linked, gAuth.link
-  report.extras = { NuheatAccountStatus = gAuth.status, NuheatAuthLink = link }
-  -- Get Link hides while a link waits. The link and the state behind it expire together, and the account then
-  -- clears the link, so the button comes back with it.
-  report.hidden = { LinkNuheatAccount = linked or link ~= "", NuheatAuthLink = linked or link == "" }
-  report.message = linked and "" or NOT_LINKED_MESSAGE
-  return report
 end
 
 --- nuheat_thermostat's adapter: its transport is the account binding.
@@ -120,15 +95,33 @@ function Adapter:refresh()
 end
 
 local thermostat = Thermostat.new(setmetatable({}, Adapter), {
-  api = 1,
+  api = 2,
   outputs = { temperature = TEMP_OUTPUT_BINDING },
-  setpoints = { "heat" },
-  hvacModes = { "Off", "Heat" },
-  hvacStates = { "Off", "Heat" },
-  holdModes = Nuheat.HOLD_MODES,
   holds = "device",
-  extras = true,
+  extras = {
+    {
+      label = "Nuheat Account",
+      objects = {
+        { type = "text", id = "NuheatAccountStatus", label = "Nuheat Account" },
+        { type = "button", id = "LinkNuheatAccount", label = "Link Nuheat Account", buttontext = "Get Link" },
+        { type = "text", id = "NuheatAuthLink", label = "Open this link to sign in" },
+      },
+    },
+  },
 })
+
+--- Show the account's link state, connected or not: the status always, Get Link while unlinked, and the link
+--- while one waits to be opened.
+local function showAuth()
+  local linked, link = gAuth.linked, gAuth.link
+  thermostat:show({
+    extras = { NuheatAccountStatus = gAuth.status, NuheatAuthLink = link },
+    -- Get Link hides while a link waits. The link and the state behind it expire together, and the account then
+    -- clears the link, so the button comes back with it.
+    hidden = { LinkNuheatAccount = linked or link ~= "", NuheatAuthLink = linked or link == "" },
+    message = linked and "" or NOT_LINKED_MESSAGE,
+  })
+end
 
 --- The thermostat can't be reached.
 --- @param status string
@@ -178,7 +171,7 @@ function RFP.updateThermostat(idBinding, _strCommand, tParams)
     updateStatus("Online")
   end
   thermostat:declare(DEVICE)
-  thermostat:report(withAuth(Nuheat.report(device)))
+  thermostat:report(Nuheat.report(device))
 end
 
 --- The thermostat is gone, or the account is not linked.
@@ -201,17 +194,16 @@ function RFP.authStatus(idBinding, _strCommand, tParams)
   end
   tParams = tParams or {}
   gAuth = { linked = toboolean(tParams.LINKED), status = tParams.STATUS or "", link = tParams.LINK or "" }
-  -- A report before the thermostat's first would make it connected: the next handoff carries the state.
-  if gConnected then
-    thermostat:report(withAuth({ kind = "push" }))
-  end
+  showAuth()
 end
 
 OBC[ACCOUNT_BINDING] = function(_, _, bIsBound)
   log:trace("OBC[ACCOUNT_BINDING](%s)", bIsBound)
   if not toboolean(bIsBound) then
     gDevice = nil
+    gAuth = { linked = false, status = WAITING_FOR_ACCOUNT, link = "" }
     lost("Waiting for thermostat")
+    showAuth()
     return
   end
   -- Another thermostat may be bound: it shows once the account hands it over. At a start, late init asks.
@@ -309,6 +301,7 @@ function OnDriverLateInit()
   end
   gInitialized = true
   updateStatus("Waiting for thermostat")
+  showAuth()
   thermostat:start()
 end
 
