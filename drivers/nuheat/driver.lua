@@ -792,7 +792,10 @@ function RFP.refreshThermostat(idBinding)
   if not serial then
     return
   end
-  handoff(serial)
+  -- A stopped account sent goOffline; what it last read is not handed over again.
+  if not stopped() then
+    handoff(serial)
+  end
   pushAuth(idBinding)
 end
 

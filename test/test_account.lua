@@ -201,6 +201,15 @@ sends = {}
 RFP.refreshThermostat(bindingId + 1, "refreshThermostat", {})
 T.eq("a binding with no thermostat is not answered", #sends, 0)
 
+T.section("while the license gate holds the account stopped, a refresh gets the link state only")
+local DC = require("lib.drivercentral")
+DC._licensed = false
+sends = {}
+RFP.refreshThermostat(bindingId, "refreshThermostat", {})
+T.eq("the last device object is not handed over", lastSend("updateThermostat"), nil)
+T.truthy("the link state is", lastSend("authStatus"))
+DC._licensed = true
+
 T.section("a 429 pauses polling for Retry-After")
 apiStatus, apiHeaders = 429, { ["Retry-After"] = "120" }
 timers.NuheatPoll.callback()
