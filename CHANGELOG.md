@@ -26,6 +26,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   back to Fahrenheit after a driver update or a controller restart. The
   thermostat now keeps the scale chosen in Navigator.
 
+<!-- #ifdef OSS -->
+
+- Fixed the Prerelease Update Channel installing an older release when a newer
+  beta was out.
+- Fixed Update Drivers going back to an older release after Update Channel was
+  set to Production.
+
+<!-- #endif -->
+
 ## v20261127 - 2026-11-27
 
 <!-- #ifdef DRIVERCENTRAL -->
