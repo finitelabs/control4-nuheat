@@ -784,6 +784,21 @@ function RFP.setThermostat(idBinding, _strCommand, tParams)
   writeThermostat(serial, settings)
 end
 
+--- A companion asks for its thermostat and the link state again.
+--- @param idBinding integer
+function RFP.refreshThermostat(idBinding)
+  log:trace("RFP.refreshThermostat(%s)", idBinding)
+  local serial = serialForBinding(idBinding)
+  if not serial then
+    return
+  end
+  -- A stopped account sent goOffline; what it last read is not handed over again.
+  if not stopped() then
+    handoff(serial)
+  end
+  pushAuth(idBinding)
+end
+
 --- A customer pressed Get Link in a thermostat's extras in the Control4 app.
 function RFP.linkAccount(idBinding)
   log:trace("RFP.linkAccount(%s)", idBinding)

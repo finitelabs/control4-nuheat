@@ -18,6 +18,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Fixed
+
+- Fixed a Nuheat thermostat set to Celsius in a Fahrenheit project switching
+  back to Fahrenheit after a driver update or a controller restart. The
+  thermostat now keeps the scale chosen in Navigator.
+
 ## v20261127 - 2026-11-27
 
 <!-- #ifdef DRIVERCENTRAL -->

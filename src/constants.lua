@@ -49,6 +49,8 @@ M.CMD = {
   AUTH_STATUS = "authStatus",
   --- companion → account: a customer pressed Get Link in the app
   LINK_ACCOUNT = "linkAccount",
+  --- companion → account: send the thermostat object and the link state again
+  REFRESH_THERMOSTAT = "refreshThermostat",
 }
 
 return M
