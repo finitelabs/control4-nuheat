@@ -307,6 +307,8 @@ do
   C4.GetVersionInfo = function()
     return { version = "4.3.0" }
   end
+  -- The block above named the thermostat; this one starts unnamed.
+  Properties["Thermostat Name"] = ""
   Properties["Auto Rename Driver"] = "On"
 
   dofile(DRIVER)
