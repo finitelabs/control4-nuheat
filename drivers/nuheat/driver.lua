@@ -639,13 +639,13 @@ function OnDriverLateInit()
 
   gInitialized = true
   --#ifdef DRIVERCENTRAL
-  drivercentral:startGate(function(isLicensed)
+  drivercentral:startGate(diagnostics:wrap(function(isLicensed)
     if isLicensed then
       startAccount()
     else
       stopAccount()
     end
-  end)
+  end, "LicenseGate"))
   if not licensed() then
     return
   end
