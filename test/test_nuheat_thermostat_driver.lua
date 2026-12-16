@@ -270,6 +270,17 @@ do
   handOver(device())
   T.eq("and its handoff connects", last(PROXY, "CONNECTION"), { CONNECTED = "true" })
 
+  T.section("another thermostat bound does not show what the last one read")
+  OBC[ACCOUNT](ACCOUNT, "NUHEAT_THERMOSTAT", false)
+  proxied = {}
+  OBC[ACCOUNT](ACCOUNT, "NUHEAT_THERMOSTAT", true)
+  local other = device({ SerialNumber = "7654321" })
+  other.Temperature = nil
+  handOver(other)
+  T.eq("the next one connects", last(PROXY, "CONNECTION"), { CONNECTED = "true" })
+  T.eq("with no temperature until it gives one", last(PROXY, "TEMPERATURE_CHANGED"), nil)
+  handOver(device())
+
   T.section("only the account binding hands over")
   proxied = {}
   ReceivedFromProxy(PROXY, "updateThermostat", { JSON = JSON:encode(device({ Online = false })) })

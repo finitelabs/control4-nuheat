@@ -330,6 +330,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Fixed a Nuheat thermostat set to Celsius in a Fahrenheit project switching
   back to Fahrenheit after a driver update or a controller restart. The
   thermostat now keeps the scale chosen in Navigator.
+- Fixed a Nuheat Thermostat connected to another thermostat showing the last
+  one's readings until the new one reported its own.
 - Fixed the Prerelease Update Channel installing an older release when a newer
   beta was out.
 - Fixed Update Drivers going back to an older release after Update Channel was

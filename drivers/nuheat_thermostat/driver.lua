@@ -210,7 +210,7 @@ OBC[ACCOUNT_BINDING] = function(_, _, bIsBound)
   if gInitialized then
     gDevice, gConnected = nil, false
     updateStatus("Waiting for thermostat")
-    thermostat:reset()
+    thermostat:bound()
   end
 end
 
