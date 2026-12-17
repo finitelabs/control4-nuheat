@@ -246,10 +246,10 @@ local function markRemovedCompanions()
       local marked = name and name:find(REMOVED_SUFFIX, 1, true) ~= nil
       if name and not device and not marked then
         log:info("Thermostat %s left the account; renaming %s", serial, name)
-        C4:RenameDevice(proxyId, name .. REMOVED_SUFFIX)
+        RenameDevice(proxyId, name .. REMOVED_SUFFIX)
       elseif name and device and marked then
         log:info("Thermostat %s is back on the account; renaming %s", serial, name)
-        C4:RenameDevice(proxyId, (name:gsub(REMOVED_SUFFIX:gsub("%p", "%%%0"), "")))
+        RenameDevice(proxyId, (name:gsub(REMOVED_SUFFIX:gsub("%p", "%%%0"), "")))
       end
     end
   end
