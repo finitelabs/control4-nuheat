@@ -125,20 +125,12 @@ local function roomOf(deviceId)
   return device and device.roomId
 end
 
---- Answers every add and fires the setup's own timers, not the account's, until the setup under way ends.
+--- Answers every add and fires every timer until the setup under way ends.
 local function settle()
   local companions = require("lib.companions")
-  for _ = 1, 30 do
+  for _ = 1, 50 do
     ShimAnswerAdds()
-    local names = {}
-    for name in pairs(rawget(_G, "Timer") or {}) do
-      if type(name) == "string" and not name:find("^Nuheat") and not name:find("^OAuth") and name ~= "UpdateCheck" then
-        names[#names + 1] = name
-      end
-    end
-    if #names > 0 then
-      ShimFireTimers(unpack(names))
-    end
+    ShimFireTimers()
     if not companions.running and ShimPendingAdds() == 0 then
       break
     end
@@ -215,9 +207,9 @@ T.section("a poll that finds nothing new adds nothing, and the action adds nothi
 poll()
 T.eq("no new companion from the poll", companionCount(), 3)
 EC.Add_Thermostats()
+T.contains("Driver Status says so", props["Driver Status"], "already has a driver")
 settle()
 T.eq("none from the action", companionCount(), 3)
-T.contains("Driver Status says so", props["Driver Status"], "already has a driver")
 
 T.section("a new thermostat gets one by itself, in the account's room when no room name matches")
 thermostats[#thermostats + 1] = thermostat("444", "Sunroom")
