@@ -20,8 +20,27 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added setting up thermostats by itself: a thermostat found on the account for
+  the first time gets its Nuheat Thermostat driver, bound and in its room, with
+  no action to run. A driver you delete isn't added back unless you run Add
+  Thermostats, and an existing project gets nothing added by the update.
+- Added a Show Only in This Room action to the Nuheat Thermostat, which keeps it
+  to the room it is in.
+
+### Changed
+
+- A Nuheat Thermostat the account driver adds shows in every room until its Show
+  Only in This Room action is run, as one added by hand does, and starts with
+  the account driver's Automatic Updates setting.
+- A Nuheat Thermostat goes in the room whose name is in the thermostat's name as
+  whole words, so "Kitchenette Floor" no longer goes in Kitchen.
+
 ### Fixed
 
+- Fixed Add Thermostats doing nothing until the driver was reloaded after
+  Control4 never answered adding a driver.
 - Fixed a Nuheat thermostat set to Celsius in a Fahrenheit project switching
   back to Fahrenheit after a driver update or a controller restart. The
   thermostat now keeps the scale chosen in Navigator.

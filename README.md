@@ -66,7 +66,7 @@ only place the account is linked and the only cloud connection that is opened.
 - Sign-in on Nuheat's own page (OAuth), with the link kept short for typing
 - Automatic discovery of every thermostat on the account
 - One companion thermostat driver per thermostat, added, bound, and placed in
-  its room by the Add Thermostats action
+  its room when the thermostat is first found
 - Account Linked and Account Not Linked events for programming
 - State refreshed on a configurable poll interval, and read back after every
   change
@@ -124,13 +124,15 @@ can be added.
    [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`,
    run Link Account again, and check the Lua output window for details.
 
-1. Run the [Add Thermostats](#add-thermostats) action. It adds a "Nuheat
-   Thermostat" driver for each thermostat on the account, binds it, names it
-   after the thermostat, and shows it only in its own room.
+1. The driver then adds a "Nuheat Thermostat" driver for each thermostat on the
+   account, binds it, names it after the thermostat, and puts it in the room its
+   name names. Each one shows in every room's Navigators until you run its
+   **Show Only in This Room** action. [Add Thermostats](#add-thermostats) does
+   the same on demand.
 
 You can also add the "Nuheat Thermostat" drivers yourself and bind each one to a
-thermostat connection on the "Nuheat" driver in the "Connections" tab; Add
-Thermostats then connects any unbound ones it finds before adding new drivers.
+thermostat connection on the "Nuheat" driver in the "Connections" tab. The
+driver connects any unbound ones it finds before adding new drivers.
 
 Each companion driver includes its own documentation accessible from within
 Composer Pro. Refer to the **Nuheat Thermostat** driver documentation for its
@@ -231,15 +233,20 @@ Adds a **Nuheat Thermostat** driver for every thermostat on the account that
 doesn't have one, and binds it. Any Nuheat Thermostat drivers already in the
 project that aren't bound are used first. A new driver goes in the room whose
 name matches the thermostat's Nuheat name (e.g. `Master Bathroom` for
-`Master Bathroom Floor`), or this driver's room when none matches, and is shown
-in that room's Navigators only. Each driver is named after its thermostat, and
-follows it when it is renamed in the Nuheat app unless that driver's **Auto
-Rename Driver** property is Off.
+`Master Bathroom Floor`), or this driver's room when none matches. It shows in
+every room's Navigators until its **Show Only in This Room** action is run. Each
+driver is named after its thermostat, and follows it when it is renamed in the
+Nuheat app unless that driver's **Auto Rename Driver** property is Off.
 
-Run it again after adding a thermostat to the account. A driver whose thermostat
-is no longer on the account is renamed with ` - REMOVED FROM NUHEAT`; copy any
-programming from it and delete it. If the thermostat comes back to the account,
-the next Add Thermostats restores the name.
+The driver does this by itself for a thermostat the first time it finds it on
+the account. A driver you delete is not added back unless you run Add
+Thermostats. A project set up before this version keeps the drivers it has, and
+gets none added by itself for thermostats it already had.
+
+A driver whose thermostat is no longer on the account is renamed with
+` - REMOVED FROM NUHEAT`; copy any programming from it and delete it. If the
+thermostat comes back to the account, the next Add Thermostats restores the
+name.
 
 #### Refresh Thermostats
 
@@ -325,8 +332,27 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added setting up thermostats by itself: a thermostat found on the account for
+  the first time gets its Nuheat Thermostat driver, bound and in its room, with
+  no action to run. A driver you delete isn't added back unless you run Add
+  Thermostats, and an existing project gets nothing added by the update.
+- Added a Show Only in This Room action to the Nuheat Thermostat, which keeps it
+  to the room it is in.
+
+### Changed
+
+- A Nuheat Thermostat the account driver adds shows in every room until its Show
+  Only in This Room action is run, as one added by hand does, and starts with
+  the account driver's Automatic Updates setting.
+- A Nuheat Thermostat goes in the room whose name is in the thermostat's name as
+  whole words, so "Kitchenette Floor" no longer goes in Kitchen.
+
 ### Fixed
 
+- Fixed Add Thermostats doing nothing until the driver was reloaded after
+  Control4 never answered adding a driver.
 - Fixed a Nuheat thermostat set to Celsius in a Fahrenheit project switching
   back to Fahrenheit after a driver update or a controller restart. The
   thermostat now keeps the scale chosen in Navigator.

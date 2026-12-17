@@ -1,7 +1,7 @@
--- The account driver's Add Thermostats action and its sign-in events: a
--- companion per thermostat, reusing an unconnected one, placed in the matching
--- room and shown only there; companions of thermostats that left the account
--- are renamed; Account Linked / Account Not Linked fire on real changes only.
+-- The account driver's companions: a thermostat found for the first time gets one by itself, Add Thermostats gives
+-- every thermostat one, each in the room its name names, an unconnected one is reused and renamed, a deleted one stays
+-- deleted until the action, an update adds nothing for thermostats it had, and companions of thermostats that left the
+-- account are renamed. Account Linked / Account Not Linked fire on real changes only.
 --
 -- Run from the driver root:
 --   make test
@@ -59,14 +59,6 @@ urlDo = function(method, url, _data, _headers, callback, context)
   callback(nil, code, {}, body, context, url)
 end
 
-local timers = {}
-SetTimer = function(name, delay, callback, repeating)
-  timers[name] = { delay = delay, callback = callback, repeating = repeating }
-end
-CancelTimer = function(name)
-  timers[name] = nil
-end
-
 local props = {}
 C4.UpdateProperty = function(_, name, value)
   props[name] = value
@@ -80,76 +72,94 @@ C4.FireEventByID = function(_, id)
   events[#events + 1] = EVENT_NAMES[id]
 end
 
--- ─── A project: rooms, devices and the calls that change them ───────────────
+RefreshNavs = function() end
+
+local told = {}
+local sendToDevice = C4.SendToDevice
+C4.SendToDevice = function(self, deviceId, command, params, ...)
+  if command == "SET_DEVICE_HIDDEN_STATE" then
+    told[#told + 1] = { room = deviceId, proxy = params.DEVICE_ID, hidden = params.IS_HIDDEN }
+  end
+  return sendToDevice(self, deviceId, command, params, ...)
+end
+
+-- ─── A project: rooms, an unconnected companion, and this driver ────────────
 
 local ME = C4:GetDeviceID()
-local ACCOUNT_ROOM = 19
-local ROOMS = { [19] = "Utility", [40] = "Master Bathroom", [41] = "Kitchen", [42] = "Bathroom" }
-local names = {}
-local companions = {}
-local proxies = {}
-local nextId = 900
+local FILE = "nuheat_thermostat.c4z"
+local ACCOUNT_ROOM, MASTER, KITCHEN, BATH = 19, 40, 41, 42
+local SPARE = 800
 
-C4.RoomGetId = function()
-  return ACCOUNT_ROOM
-end
-C4.GetDevicesByC4iName = function(_, filename)
-  if filename == "roomdevice.c4i" then
-    return ROOMS
-  end
-  if filename == "nuheat_thermostat.c4z" then
-    return companions
-  end
-  return {}
-end
-C4.GetProxyDevicesById = function(_, deviceId)
-  return proxies[deviceId]
-end
-C4.GetDeviceDisplayName = function(_, deviceId)
-  return names[deviceId]
-end
-C4.RenameDevice = function(_, deviceId, name)
-  names[deviceId] = name
-end
-local function addCompanion(name)
-  nextId = nextId + 2
-  local id, proxyId = nextId, nextId + 1
-  companions[id] = name
-  proxies[id] = proxyId
-  names[proxyId] = name
-  return id, proxyId
-end
-local added = {}
-C4.AddDevice = function(_, filename, roomId, name, callback)
-  local id = addCompanion(name)
-  added[#added + 1] = { filename = filename, roomId = roomId, name = name, id = id }
-  callback(id, {})
-end
-local hidden = {}
-C4.SendToDevice = function(_, deviceId, command, params)
-  if command == "SET_DEVICE_HIDDEN_STATE" then
-    hidden[params.DEVICE_ID] = hidden[params.DEVICE_ID] or {}
-    hidden[params.DEVICE_ID][deviceId] = params.IS_HIDDEN
-  end
+--- The project as it starts: four rooms and one companion the integrator added and connected to nothing.
+local function project()
+  ShimSetDevices({
+    [ACCOUNT_ROOM] = { deviceName = "Utility", driverFileName = "roomdevice.c4i" },
+    [MASTER] = { deviceName = "Master Bathroom", driverFileName = "roomdevice.c4i" },
+    [KITCHEN] = { deviceName = "Kitchen", driverFileName = "roomdevice.c4i" },
+    [BATH] = { deviceName = "Bathroom", driverFileName = "roomdevice.c4i" },
+    [SPARE] = {
+      deviceName = "Nuheat Thermostat",
+      driverFileName = FILE,
+      roomId = BATH,
+      proxies = { [SPARE + 1] = true },
+    },
+    [SPARE + 1] = { deviceName = "Nuheat Thermostat", driverFileName = "thermostatV2.c4i", roomId = BATH },
+    [ME] = { deviceName = "Nuheat", driverFileName = "nuheat.c4z", roomId = ACCOUNT_ROOM },
+  })
+  ShimSetRoom(ACCOUNT_ROOM)
+  ShimSetDriverFiles({ FILE })
 end
 
-local navRefreshes = 0
-RefreshNavs = function()
-  navRefreshes = navRefreshes + 1
-end
-
+--- The companion bound to a thermostat's binding, and its proxy.
+--- @param serial string
+--- @return integer|nil companion
+--- @return integer|nil proxy
 local function companionOf(serial)
   local binding = require("lib.bindings"):getDynamicBinding(constants.BINDING_NAMESPACE, serial)
-  local id = next(C4:GetBoundConsumerDevices(ME, binding.bindingId) or {})
-  return id, id and proxies[id]
+  local id = binding and next(C4:GetBoundConsumerDevices(ME, binding.bindingId) or {})
+  return id, id and tonumber((C4:GetProxyDevicesById(id)))
 end
 
-local function runAddQueue()
-  while timers.NuheatAddThermostats do
-    local timer = timers.NuheatAddThermostats
-    timers.NuheatAddThermostats = nil
-    timer.callback()
+--- @param deviceId integer
+--- @return integer|nil
+local function roomOf(deviceId)
+  local device = deviceId and C4:GetDevices({ DeviceIds = tostring(deviceId) })[deviceId]
+  return device and device.roomId
+end
+
+--- Answers every add and fires the setup's own timers, not the account's, until the setup under way ends.
+local function settle()
+  local companions = require("lib.companions")
+  for _ = 1, 50 do
+    ShimAnswerAdds()
+    local names = {}
+    for name in pairs(rawget(_G, "Timer") or {}) do
+      if type(name) == "string" and not name:find("^Nuheat") and not name:find("^OAuth") and name ~= "UpdateCheck" then
+        names[#names + 1] = name
+      end
+    end
+    if #names > 0 then
+      ShimFireTimers(unpack(names))
+    end
+    if not companions.running and ShimPendingAdds() == 0 then
+      break
+    end
   end
+end
+
+--- A poll of the account, and whatever setup it starts, to its end.
+local function poll()
+  ShimFireTimers("NuheatPoll")
+  settle()
+end
+
+--- @return integer count The companions of the driver file in the project.
+local function companionCount()
+  local n = 0
+  for _ in pairs(C4:GetDevicesByC4iName(FILE) or {}) do
+    n = n + 1
+  end
+  return n
 end
 
 C4.GetDriverConfigInfo = function(_, key)
@@ -168,9 +178,7 @@ end
 -- A product id keeps the license gate from stopping the account at its load.
 require("lib.drivercentral").PRODUCT_ID = 999
 
--- An unconnected companion the integrator already dropped in.
-local spareId, spareProxy = addCompanion("Nuheat Thermostat")
-
+project()
 dofile(DRIVER)
 OnDriverInit()
 ShimLateInit()
@@ -178,66 +186,94 @@ ShimLateInit()
 T.section("before linking")
 EC.Add_Thermostats()
 T.contains("Add Thermostats asks for a link", props["Driver Status"], "Link the account")
-T.eq("and adds nothing", #added, 0)
+T.eq("and adds nothing", ShimPendingAdds(), 0)
 
-T.section("a first link fires Account Linked")
+T.section("a first link fires Account Linked, and the first read sets up every thermostat by itself")
 EC.Link_Account()
-timers["OAuth_Nuheat_Timer_CheckState"].callback()
+ShimFireTimers("OAuth_Nuheat_Timer_CheckState")
+settle()
 T.eq("Account Status", props["Account Status"], "Linked")
 T.eq("one event", events, { "Account Linked" })
-
-T.section("Add Thermostats gives every thermostat a companion")
-EC.Add_Thermostats()
-runAddQueue()
-T.eq("the existing companion is reused for the first, by name", select(1, companionOf("333")), spareId)
-T.eq("and renamed for it", names[spareProxy], "Garage Slab")
-T.eq("it is left where the integrator put it", hidden[spareProxy], nil)
-T.eq("two companions are added", #added, 2)
-T.eq("the companion driver", added[1].filename, "nuheat_thermostat.c4z")
-
-local kitchenId, kitchenProxy = companionOf("222")
-T.truthy("Kitchen is bound", kitchenId)
-T.eq("in the room of the same name", added[1].name == "Kitchen" and added[1].roomId or added[2].roomId, 41)
-T.eq("shown in Kitchen", hidden[kitchenProxy][41], false)
-T.eq("hidden in Utility", hidden[kitchenProxy][19], true)
-T.eq("hidden in Master Bathroom", hidden[kitchenProxy][40], true)
-
-local _, bathProxy = companionOf("111")
-T.eq("Master Bathroom Floor goes in Master Bathroom, not Bathroom", hidden[bathProxy][40], false)
-T.eq("hidden in Bathroom", hidden[bathProxy][42], true)
-T.eq("named for the thermostat", names[bathProxy], "Master Bathroom Floor")
+local spareFor = select(1, companionOf("333"))
+T.eq("the unconnected companion is reused for the first by name, Garage Slab", spareFor, SPARE)
+T.eq("and renamed for it", C4:GetDeviceDisplayName(SPARE + 1), "Garage Slab")
+T.eq("it is left in the room it was in", roomOf(SPARE), BATH)
+local kitchen, kitchenProxy = companionOf("222")
+T.truthy("Kitchen gets a new one", kitchen and kitchen ~= SPARE)
+T.eq("in the room of the same name", roomOf(kitchen), KITCHEN)
+T.eq("named for the thermostat", C4:GetDeviceDisplayName(kitchenProxy), "Kitchen")
+local bath, bathProxy = companionOf("111")
+T.eq("Master Bathroom Floor goes in Master Bathroom, not Bathroom", roomOf(bath), MASTER)
+T.eq("named for it", C4:GetDeviceDisplayName(bathProxy), "Master Bathroom Floor")
+local hidden = false
+for _, t in ipairs(told) do
+  hidden = hidden or t.hidden
+end
+T.eq("no room is told to hide one", hidden, false)
 T.eq("Driver Status when done", props["Driver Status"], "Connected (3 thermostats)")
-T.eq("Navigators are refreshed once", navRefreshes, 1)
+T.eq("three companions in all", companionCount(), 3)
 
-T.section("running it again adds nothing")
+T.section("a poll that finds nothing new adds nothing, and the action adds nothing either")
+poll()
+T.eq("no new companion from the poll", companionCount(), 3)
 EC.Add_Thermostats()
-runAddQueue()
-T.eq("no new companions", #added, 2)
 T.contains("Driver Status says so", props["Driver Status"], "already has a driver")
+settle()
+T.eq("none from the action", companionCount(), 3)
 
-T.section("an unmatched name goes in the account's room")
+T.section("a new thermostat gets one by itself, in the account's room when no room name matches")
 thermostats[#thermostats + 1] = thermostat("444", "Sunroom")
-timers.NuheatPoll.callback()
+poll()
+local sun = companionOf("444")
+T.truthy("Sunroom gets one", sun)
+T.eq("in the account driver's room", roomOf(sun), ACCOUNT_ROOM)
+T.eq("four in all", companionCount(), 4)
+
+T.section("a room's name only counts as whole words")
+thermostats[#thermostats + 1] = thermostat("446", "Kitchenette Floor")
+poll()
+T.eq("Kitchenette Floor doesn't go in Kitchen", roomOf(companionOf("446")), ACCOUNT_ROOM)
+
+T.section("a thermostat found while a setup runs gets one when that setup ends")
+thermostats[#thermostats + 1] = thermostat("447", "Hall")
+ShimFireTimers("NuheatPoll")
+T.truthy("a setup is under way", require("lib.companions").running)
+thermostats[#thermostats + 1] = thermostat("448", "Landing")
+ShimFireTimers("NuheatPoll")
+settle()
+poll()
+T.truthy("the first gets one", companionOf("447"))
+T.truthy("so does the one found while it ran, at the next read", companionOf("448"))
+
+T.section("a companion the integrator deletes stays deleted until Add Thermostats")
+C4:Unbind(sun, 5002)
+ShimSetDeviceHidden(sun, true)
+thermostats[#thermostats + 1] = thermostat("555", "Office")
+poll()
+T.truthy("the next new thermostat gets one", companionOf("555"))
+T.eq("the deleted one isn't added back by itself", companionOf("444"), nil)
 EC.Add_Thermostats()
-runAddQueue()
-T.eq("added in the account driver's room", added[3].roomId, ACCOUNT_ROOM)
+settle()
+T.truthy("the action adds it back", companionOf("444"))
 
 T.section("a thermostat that leaves the account is marked")
 table.remove(thermostats, 2)
-timers.NuheatPoll.callback()
+poll()
 EC.Add_Thermostats()
-runAddQueue()
-T.eq("its companion is renamed", names[kitchenProxy], "Kitchen - REMOVED FROM NUHEAT")
+settle()
+T.eq("its companion is renamed", C4:GetDeviceDisplayName(kitchenProxy), "Kitchen - REMOVED FROM NUHEAT")
 EC.Add_Thermostats()
-T.eq("only once", names[kitchenProxy], "Kitchen - REMOVED FROM NUHEAT")
+settle()
+T.eq("only once", C4:GetDeviceDisplayName(kitchenProxy), "Kitchen - REMOVED FROM NUHEAT")
 
 T.section("a thermostat that comes back gets its name back")
+local before = companionCount()
 table.insert(thermostats, 2, thermostat("222", "Kitchen"))
-timers.NuheatPoll.callback()
+poll()
 EC.Add_Thermostats()
-runAddQueue()
-T.eq("the suffix is removed", names[kitchenProxy], "Kitchen")
-T.eq("and no new companion is added", #added, 3)
+settle()
+T.eq("the suffix is removed", C4:GetDeviceDisplayName(kitchenProxy), "Kitchen")
+T.eq("and no new companion is added", companionCount(), before)
 
 T.section("losing the sign-in fires Account Not Linked once")
 events = {}
@@ -258,7 +294,27 @@ dofile(DRIVER)
 OnDriverInit()
 ShimLateInit()
 T.eq("fires no event", events, {})
-T.eq("tells each restored thermostat binding", #authSends, 4)
+T.eq("tells each restored thermostat binding", #authSends, 8)
 T.eq("that the account is not linked", authSends[1] and authSends[1].linked, "false")
+
+T.section("an item updated from a version with no record adds nothing for the thermostats it had")
+C4.SendToProxy = function() end
+persist = require("lib.persist")
+persist:delete("CompanionsSetUp")
+C4:Unbind(select(1, companionOf("111")), 5002)
+dofile(DRIVER)
+OnDriverInit()
+ShimLateInit()
+EC.Link_Account()
+ShimFireTimers("OAuth_Nuheat_Timer_CheckState")
+settle()
+T.eq("a thermostat it had a binding for, left unconnected, gets none by itself", companionOf("111"), nil)
+thermostats[#thermostats + 1] = thermostat("666", "Den")
+poll()
+T.truthy("one found after the update does", companionOf("666"))
+
+T.section("Reset Driver forgets every thermostat, so the next read sets them up again")
+EC.Reset_Driver({ ["Are You Sure?"] = "Yes" })
+T.eq("the record is empty", require("lib.persist"):get("CompanionsSetUp"), {})
 
 T.finish()

@@ -280,77 +280,17 @@ do
   T.eq("no Account Linked or Not Linked event fires", events, eventsBefore)
 end
 
---- Rooms and companions as an empty project has them, for an Add Thermostats run. Returns what puts them back.
---- @return function restore
-local function emptyProject()
-  local devicesByName, roomGetId, addDevice, proxies =
-    C4.GetDevicesByC4iName, C4.RoomGetId, C4.AddDevice, C4.GetProxyDevicesById
-  C4.GetProxyDevicesById = function() end
-  C4.RoomGetId = function()
-    return 1
-  end
-  C4.GetDevicesByC4iName = function(self, name)
-    if name == "roomdevice.c4i" or name == "nuheat_thermostat.c4z" then
-      return {}
-    end
-    return devicesByName(self, name)
-  end
-  return function()
-    C4.GetDevicesByC4iName, C4.RoomGetId, C4.AddDevice, C4.GetProxyDevicesById =
-      devicesByName, roomGetId, addDevice, proxies
-  end
-end
-
-T.section("An Add Thermostats run the stop cut short runs again once a license is back")
+T.section("While the license gate holds the account stopped, Add Thermostats adds nothing")
 do
-  local restore = emptyProject()
-  local answer
-  C4.AddDevice = function(_, _, _, _, callback)
-    answer = callback
+  local adds, addDevice = 0, C4.AddDevice
+  C4.AddDevice = function()
+    adds = adds + 1
   end
-  load({ AC = 1, AS = "License Activated" })
-  link()
-  EC.Add_Thermostats()
-  T.eq("the run is under way", Properties["Driver Status"], "Adding thermostat 1 of 1...")
-  cloud.answer = { AC = 0, AS = "Trial Expired" }
+  load({ AC = 0, AS = "Trial Expired" })
   tick(30)
-  answer(901) -- Control4 answers the add after the stop
-  T.eq("the late answer leaves the account stopped", Properties["Driver Status"], "No active license")
-  T.eq("and arms no next step", timers.NuheatAddThermostats, nil)
-  ShimPersistLand()
-  cloud.answer = { AC = 1, AS = "License Activated" }
-  cloud.say(cloud.answer)
-  fire("OAuth_Nuheat_Timer_InitWithToken")
-  fire("NuheatPoll")
   EC.Add_Thermostats()
-  T.eq("Add Thermostats runs again", Properties["Driver Status"], "Adding thermostat 1 of 1...")
-  restore()
-end
-
-T.section("While a companion add is unanswered, a second Add Thermostats adds no second companion")
-do
-  local restore = emptyProject()
-  local answers = {}
-  C4.AddDevice = function(_, _, _, _, callback)
-    answers[#answers + 1] = callback
-  end
-  load({ AC = 1, AS = "License Activated" })
-  link()
-  EC.Add_Thermostats()
-  cloud.answer = { AC = 0, AS = "Trial Expired" }
-  tick(30)
-  ShimPersistLand()
-  cloud.answer = { AC = 1, AS = "License Activated" }
-  cloud.say(cloud.answer)
-  fire("OAuth_Nuheat_Timer_InitWithToken")
-  fire("NuheatPoll")
-  EC.Add_Thermostats() -- the first add is still unanswered
-  T.eq("it is refused: one add for the one thermostat", #answers, 1)
-  answers[1](901)
-  T.eq("the stale answer starts no run", timers.NuheatAddThermostats, nil)
-  EC.Add_Thermostats()
-  T.eq("once it is answered, Add Thermostats runs", #answers, 2)
-  restore()
+  T.eq("no companion is asked for", adds, 0)
+  C4.AddDevice = addDevice
 end
 
 T.section("A Cloud driver update leaves a licensed account polling")

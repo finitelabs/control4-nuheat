@@ -42,6 +42,7 @@ heat setpoint, temperature range) to the device it is given.
     - [Cloud Settings](#cloud-settings)
     <!-- #endif -->
     - [Driver Settings](#driver-settings)
+  - [Driver Actions](#driver-actions)
   - [Connections](#connections)
 - [Schedules and Holds](#schedules-and-holds)
 - [Linking from the Control4 App](#linking-from-the-control4-app)
@@ -82,9 +83,10 @@ capabilities are not advertised. The heat setpoint ranges from 5 to 40 °C (41 t
 # <span style="color:#FF0547">Installer Setup</span>
 
 Refer to the main **Nuheat** account driver documentation for linking the
-account. Once the account driver is linked, its **Add Thermostats** action adds
-and binds one of these drivers per thermostat, so you usually don't add this
-driver yourself.
+account. Once the account driver is linked, it adds and binds one of these
+drivers per thermostat, in the room the thermostat's name names, so you usually
+don't add this driver yourself. Each one shows in every room's Navigators until
+you run its [Show Only in This Room](#show-only-in-this-room) action.
 
 ## Adding the Driver
 
@@ -184,6 +186,16 @@ The Diagnostics Snapshot action prints a report in the Lua output, and sends it
 only while Cloud Monitoring is Enabled.
 
 <!-- #endif -->
+
+## Driver Actions
+
+### Show Only in This Room
+
+Shows this thermostat in the Navigators of the room it is in, and hides it in
+every other room. Run it once the account driver has added it, and again after
+moving it to another room. The Lua output says what it did. A room doesn't use
+this thermostat as its own temperature control, as it reads the floor, and the
+action doesn't connect it as one.
 
 ## Connections
 
