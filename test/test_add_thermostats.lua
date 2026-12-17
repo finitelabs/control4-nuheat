@@ -72,6 +72,8 @@ C4.FireEventByID = function(_, id)
   events[#events + 1] = EVENT_NAMES[id]
 end
 
+RefreshNavs = function() end
+
 local told = {}
 local sendToDevice = C4.SendToDevice
 C4.SendToDevice = function(self, deviceId, command, params, ...)
@@ -125,12 +127,20 @@ local function roomOf(deviceId)
   return device and device.roomId
 end
 
---- Answers every add and fires every timer until the setup under way ends.
+--- Answers every add and fires the setup's own timers, not the account's, until the setup under way ends.
 local function settle()
   local companions = require("lib.companions")
   for _ = 1, 50 do
     ShimAnswerAdds()
-    ShimFireTimers()
+    local names = {}
+    for name in pairs(rawget(_G, "Timer") or {}) do
+      if type(name) == "string" and not name:find("^Nuheat") and not name:find("^OAuth") and name ~= "UpdateCheck" then
+        names[#names + 1] = name
+      end
+    end
+    if #names > 0 then
+      ShimFireTimers(unpack(names))
+    end
     if not companions.running and ShimPendingAdds() == 0 then
       break
     end
@@ -219,6 +229,17 @@ T.truthy("Sunroom gets one", sun)
 T.eq("in the account driver's room", roomOf(sun), ACCOUNT_ROOM)
 T.eq("four in all", companionCount(), 4)
 
+T.section("a thermostat found while a setup runs gets one when that setup ends")
+thermostats[#thermostats + 1] = thermostat("447", "Hall")
+ShimFireTimers("NuheatPoll")
+T.truthy("a setup is under way", require("lib.companions").running)
+thermostats[#thermostats + 1] = thermostat("448", "Landing")
+ShimFireTimers("NuheatPoll")
+settle()
+poll()
+T.truthy("the first gets one", companionOf("447"))
+T.truthy("so does the one found while it ran, at the next read", companionOf("448"))
+
 T.section("a companion the integrator deletes stays deleted until Add Thermostats")
 C4:Unbind(sun, 5002)
 ShimSetDeviceHidden(sun, true)
@@ -268,7 +289,7 @@ dofile(DRIVER)
 OnDriverInit()
 ShimLateInit()
 T.eq("fires no event", events, {})
-T.eq("tells each restored thermostat binding", #authSends, 5)
+T.eq("tells each restored thermostat binding", #authSends, 7)
 T.eq("that the account is not linked", authSends[1] and authSends[1].linked, "false")
 
 T.section("an item updated from a version with no record adds nothing for the thermostats it had")

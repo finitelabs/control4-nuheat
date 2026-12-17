@@ -194,8 +194,8 @@ only while Cloud Monitoring is Enabled.
 Shows this thermostat in the Navigators of the room it is in, and hides it in
 every other room. Run it once the account driver has added it, and again after
 moving it to another room. The Lua output says what it did. A room doesn't use
-this thermostat as its own temperature control, as it reads the floor; it prints
-that too.
+this thermostat as its own temperature control, as it reads the floor, and the
+action doesn't connect it as one.
 
 ## Connections
 

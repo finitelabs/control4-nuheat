@@ -195,7 +195,7 @@ local COMPANION_DRIVER = "nuheat_thermostat.c4z"
 local COMPANION_BINDING = 5002
 local REMOVED_SUFFIX = " - REMOVED FROM NUHEAT"
 
---- The thermostats offered to a setup by itself since start, so a refresh that lists no new one starts none.
+--- The thermostats a setup by itself started with since start, so a refresh that lists no new one starts none.
 --- @type table<string, boolean>
 local gOffered = {}
 
@@ -260,18 +260,19 @@ end
 --- apart. By itself, only thermostats not set up before get one, so a companion the integrator deletes stays deleted;
 --- Add Thermostats gives every thermostat one.
 --- @param auto? boolean Whether this driver started it, not the Add Thermostats action.
+--- @return boolean started Whether a setup started: not while another runs or before the account is read.
 local function addThermostats(auto)
   if companions.running then
     if not auto then
       log:info("Add Thermostats is already running")
     end
-    return
+    return false
   end
   if not client:isAuthenticated() or not gListed then
     if not auto then
       C4:UpdateProperty("Driver Status", "Link the account before adding thermostats")
     end
-    return
+    return false
   end
   markRemovedCompanions()
   local rooms, needs = projectRooms(), {}
@@ -314,6 +315,7 @@ local function addThermostats(auto)
   end, function(err)
     log:warn("Add Thermostats failed: %s", tostring(err))
   end)
+  return true
 end
 
 --- Read every thermostat on the account. Responses are accepted in issue order
@@ -341,7 +343,6 @@ local function refreshThermostats()
       local serial = tostring(device.SerialNumber)
       listed[serial] = true
       fresh = fresh or not gOffered[serial]
-      gOffered[serial] = true
       ingestThermostat(device)
     end
     for serial in pairs(gState.devices) do
@@ -352,8 +353,11 @@ local function refreshThermostats()
       end
     end
     C4:UpdateProperty("Driver Status", connectedStatus(#devices))
-    if fresh then
-      addThermostats(true)
+    -- A thermostat counts as offered only once a setup started with it, not while another ran.
+    if fresh and addThermostats(true) then
+      for serial in pairs(listed) do
+        gOffered[serial] = true
+      end
     end
   end, function(err)
     if refreshId < gRefreshAccepted or not client:isAuthenticated() then
