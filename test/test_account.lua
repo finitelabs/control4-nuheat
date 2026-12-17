@@ -166,7 +166,7 @@ T.truthy("polling starts", timers.NuheatPoll and timers.NuheatPoll.repeating)
 T.eq("every Poll Interval", timers.NuheatPoll.delay, 60 * 1000)
 
 T.section("the account's thermostat is handed to its companion")
-T.eq("Driver Status", props["Driver Status"], "Connected (1 thermostat)")
+T.eq("the first read sets up a companion for the thermostat", props["Driver Status"], "Adding thermostat 1 of 1...")
 local handoff = lastSend("updateThermostat")
 T.truthy("UPDATE_THERMOSTAT is sent", handoff)
 local device = JSON:decode(handoff.params.JSON)

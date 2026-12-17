@@ -377,4 +377,16 @@ do
   T.eq("a removed marker is left alone", names[PROXY_ID], "Master Bathroom - REMOVED FROM NUHEAT")
 end
 
+T.section("Show Only in This Room keeps the thermostat to the room it is in")
+do
+  local kept = 0
+  local keepOnlyInThisRoom = KeepOnlyInThisRoom
+  KeepOnlyInThisRoom = function()
+    kept = kept + 1
+  end
+  EC.Show_Only_in_This_Room()
+  KeepOnlyInThisRoom = keepOnlyInThisRoom
+  T.eq("the action runs it once", kept, 1)
+end
+
 T.finish()

@@ -19,6 +19,7 @@ JSON = require("JSON")
 
 local log = require("lib.logging")
 local bindings = require("lib.bindings")
+local companions = require("lib.companions")
 local updateSettings = require("lib.update-settings")
 --#ifdef DRIVERCENTRAL
 local drivercentral = require("lib.drivercentral")
@@ -192,33 +193,11 @@ local gListed = false
 local COMPANION_DRIVER = "nuheat_thermostat.c4z"
 --- The companion's consumer binding for this driver's thermostat bindings.
 local COMPANION_BINDING = 5002
---- Pause between companions, so each initializes before the next is added.
-local ADD_SPACING_S = 5
 local REMOVED_SUFFIX = " - REMOVED FROM NUHEAT"
 
-local gAdding = false
--- A companion add Control4 has not answered yet: its answer connects nothing once the run has stopped.
-local gAddInFlight = false
-
---- @param bindingId integer
---- @return boolean
-local function hasCompanion(bindingId)
-  return next(C4:GetBoundConsumerDevices(C4:GetDeviceID(), bindingId) or {}) ~= nil
-end
-
---- Companion drivers in the project that no account is connected to.
---- @return integer[]
-local function spareCompanions()
-  local ids = {}
-  for key in pairs(C4:GetDevicesByC4iName(COMPANION_DRIVER) or {}) do
-    local id = tonumber(key)
-    if id and C4:GetBoundProviderDevice(id, COMPANION_BINDING) == 0 then
-      ids[#ids + 1] = id
-    end
-  end
-  table.sort(ids)
-  return ids
-end
+--- The thermostats offered to a setup by itself since start, so a refresh that lists no new one starts none.
+--- @type table<string, boolean>
+local gOffered = {}
 
 --- The project's rooms as { [roomId] = name }.
 --- @return table<integer, string>
@@ -249,20 +228,6 @@ local function roomFor(thermostatName, rooms)
   return bestId or C4:RoomGetId()
 end
 
---- Show a proxy in the Navigators of one room and hide it in every other.
---- @param proxyId integer
---- @param roomId integer
---- @param rooms table<integer, string>
-local function showOnlyInRoom(proxyId, roomId, rooms)
-  for id in pairs(rooms) do
-    SendToDevice(id, "SET_DEVICE_HIDDEN_STATE", {
-      PROXY_GROUP = "ALL",
-      DEVICE_ID = proxyId,
-      IS_HIDDEN = id ~= roomId,
-    })
-  end
-end
-
 --- @param deviceId integer
 --- @return integer|nil
 local function proxyOf(deviceId)
@@ -290,83 +255,65 @@ local function markRemovedCompanions()
   end
 end
 
---- Give every thermostat on the account a companion driver: an unconnected one
---- already in the project when there is one, else a new one in the matching
---- room, shown only in that room. One at a time, ADD_SPACING_S apart.
-local function addThermostats()
-  if gAdding or gAddInFlight then
-    log:info("Add Thermostats is already running")
+--- Give the account's thermostats a companion driver each: the one it had, an unconnected one in the project, renamed
+--- for the thermostat, or a new one in the room its name names, else this driver's. One at a time, a few seconds
+--- apart. By itself, only thermostats not set up before get one, so a companion the integrator deletes stays deleted;
+--- Add Thermostats gives every thermostat one.
+--- @param auto? boolean Whether this driver started it, not the Add Thermostats action.
+local function addThermostats(auto)
+  if companions.running then
+    if not auto then
+      log:info("Add Thermostats is already running")
+    end
     return
   end
   if not client:isAuthenticated() or not gListed then
-    C4:UpdateProperty("Driver Status", "Link the account before adding thermostats")
+    if not auto then
+      C4:UpdateProperty("Driver Status", "Link the account before adding thermostats")
+    end
     return
   end
   markRemovedCompanions()
-  local rooms = projectRooms()
-  local pending = {}
+  local rooms, needs = projectRooms(), {}
   for serial, device in pairs(gState.devices) do
     local binding = bindings:getDynamicBinding(NS, serial)
-    if binding and not hasCompanion(binding.bindingId) then
+    if binding then
       local name = Thermostat.displayName(device)
-      pending[#pending + 1] = { bindingId = binding.bindingId, name = name, roomId = roomFor(name, rooms) }
+      needs[#needs + 1] = {
+        binding = binding.bindingId,
+        file = COMPANION_DRIVER,
+        consumer = COMPANION_BINDING,
+        class = constants.THERMOSTAT_CLASS,
+        name = name,
+        room = roomFor(name, rooms),
+        key = serial,
+      }
     end
   end
-  table.sort(pending, function(a, b)
+  table.sort(needs, function(a, b)
     return a.name < b.name
   end)
-  local total = #pending
-  if total == 0 then
-    C4:UpdateProperty("Driver Status", "Every thermostat already has a driver")
-    return
-  end
-  local spares = spareCompanions()
-  gAdding = true
-
-  local function nextThermostat()
-    local item = table.remove(pending, 1)
-    if not item then
-      gAdding = false
-      log:info("Add Thermostats finished; refreshing Navigators")
-      RefreshNavs()
+  local options = {
+    spares = "any",
+    renameSpares = true,
+    progress = function(done, total)
+      C4:UpdateProperty("Driver Status", string.format("Adding thermostat %d of %d...", done, total))
+    end,
+  }
+  local run = auto and companions:setupNew(needs, options) or companions:setup(needs, options)
+  run:next(function(result)
+    if #result.missing > 0 then
+      C4:UpdateProperty("Driver Status", "Load the Nuheat Thermostat driver on the controller first")
+    elseif result.failed > 0 then
+      C4:UpdateProperty("Driver Status", string.format("%d thermostat(s) got no driver", result.failed))
+    elseif not auto and result.kept == #needs and #needs > 0 then
+      C4:UpdateProperty("Driver Status", "Every thermostat already has a driver")
+    else
       C4:UpdateProperty("Driver Status", connectedStatus(TableLength(gState.devices)))
-      return
     end
-    C4:UpdateProperty("Driver Status", string.format("Adding thermostat %d of %d...", total - #pending, total))
-    local function connect(deviceId, isNew)
-      Bind(C4:GetDeviceID(), item.bindingId, deviceId, COMPANION_BINDING, constants.THERMOSTAT_CLASS)
-      local proxyId = proxyOf(deviceId)
-      if proxyId then
-        C4:RenameDevice(proxyId, item.name)
-        if isNew then
-          showOnlyInRoom(proxyId, item.roomId, rooms)
-        end
-      end
-      SetTimer("NuheatAddThermostats", ADD_SPACING_S * ONE_SECOND, nextThermostat)
-    end
-    local spare = table.remove(spares, 1)
-    if spare then
-      log:info("Connecting %s to the existing companion %s", item.name, spare)
-      connect(spare, false)
-      return
-    end
-    log:info("Adding a companion for %s in room %s", item.name, item.roomId)
-    gAddInFlight = true
-    C4:AddDevice(COMPANION_DRIVER, item.roomId, item.name, function(deviceId)
-      gAddInFlight = false
-      if not gAdding then
-        return
-      end
-      deviceId = tonumber(deviceId)
-      if not deviceId or deviceId == 0 then
-        log:error("Control4 could not add %s for %s", COMPANION_DRIVER, item.name)
-        SetTimer("NuheatAddThermostats", ONE_SECOND, nextThermostat)
-        return
-      end
-      connect(deviceId, true)
-    end)
-  end
-  nextThermostat()
+  end, function(err)
+    log:warn("Add Thermostats failed: %s", tostring(err))
+  end)
 end
 
 --- Read every thermostat on the account. Responses are accepted in issue order
@@ -389,9 +336,12 @@ local function refreshThermostats()
     end
     gRefreshAccepted = refreshId
     gListed = true
-    local listed = {}
+    local listed, fresh = {}, false
     for _, device in ipairs(devices) do
-      listed[tostring(device.SerialNumber)] = true
+      local serial = tostring(device.SerialNumber)
+      listed[serial] = true
+      fresh = fresh or not gOffered[serial]
+      gOffered[serial] = true
       ingestThermostat(device)
     end
     for serial in pairs(gState.devices) do
@@ -402,6 +352,9 @@ local function refreshThermostats()
       end
     end
     C4:UpdateProperty("Driver Status", connectedStatus(#devices))
+    if fresh then
+      addThermostats(true)
+    end
   end, function(err)
     if refreshId < gRefreshAccepted or not client:isAuthenticated() then
       return
@@ -600,8 +553,6 @@ end
 local function stopAccount()
   stopPolling()
   CancelTimer("NuheatReadback")
-  CancelTimer("NuheatAddThermostats")
-  gAdding = false
   client:stop()
   for serial in pairs(gState.devices) do
     goOffline(serial)
@@ -618,6 +569,12 @@ function OnDriverLateInit()
   if not CheckMinimumVersion("Driver Status") then
     return
   end
+  -- Thermostats with a binding already, from before this driver kept a record, are set up already or by hand.
+  local known = {}
+  for serial in pairs(bindings:getDynamicBindings(NS)) do
+    known[#known + 1] = serial
+  end
+  companions:begin(known)
 
   -- The router runs each handler in its own xpcall and reports its error, so the rest still run.
   for p, _ in pairs(Properties) do
@@ -661,7 +618,6 @@ function OnDriverDestroyed()
   stopPolling()
   CancelTimer("UpdateCheck")
   CancelTimer("NuheatReadback")
-  CancelTimer("NuheatAddThermostats")
 end
 
 -- ─── Property handlers (OPC dispatch) ──────────────────────────────────────
@@ -847,7 +803,9 @@ function EC.Reset_Driver(tParams)
       goOffline(serial)
     end
     bindings:reset()
+    companions:reset()
     gState.devices = {}
+    gOffered = {}
     client:unlink()
     --#ifdef DRIVERCENTRAL
     UpdateProperty("Cloud Monitoring", "Enabled", true)
