@@ -199,62 +199,6 @@ local REMOVED_SUFFIX = " - REMOVED FROM NUHEAT"
 --- @type table<string, boolean>
 local gOffered = {}
 
---- The project's rooms as { [roomId] = name }.
---- @return table<integer, string>
-local function projectRooms()
-  local rooms = {}
-  for id, name in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
-    if tonumber(id) then
-      rooms[tonumber(id)] = tostring(name)
-    end
-  end
-  return rooms
-end
-
---- The room a thermostat's companion goes in: the room whose name the Nuheat
---- name matches or contains (the longest such name), else this driver's room.
---- @param thermostatName string
---- @param rooms table<integer, string>
---- @return integer
-local function roomFor(thermostatName, rooms)
-  local wanted = string.lower(thermostatName or "")
-  local bestId, bestLength = nil, 0
-  for id, name in pairs(rooms) do
-    local lowered = string.lower(name)
-    if lowered ~= "" and #lowered > bestLength and wanted:find(lowered, 1, true) then
-      bestId, bestLength = id, #lowered
-    end
-  end
-  return bestId or C4:RoomGetId()
-end
-
---- @param deviceId integer
---- @return integer|nil
-local function proxyOf(deviceId)
-  return tonumber((tostring(C4:GetProxyDevicesById(deviceId) or "")):match("^(%d+)"))
-end
-
---- Rename the companions of thermostats that are no longer on the account, so
---- the integrator can find and remove them, and restore the name of one whose
---- thermostat is back.
-local function markRemovedCompanions()
-  for serial, binding in pairs(bindings:getDynamicBindings(NS)) do
-    local device = gState.devices[serial]
-    for deviceId in pairs(C4:GetBoundConsumerDevices(C4:GetDeviceID(), binding.bindingId) or {}) do
-      local proxyId = proxyOf(tonumber(deviceId))
-      local name = proxyId and C4:GetDeviceDisplayName(proxyId)
-      local marked = name and name:find(REMOVED_SUFFIX, 1, true) ~= nil
-      if name and not device and not marked then
-        log:info("Thermostat %s left the account; renaming %s", serial, name)
-        RenameDevice(proxyId, name .. REMOVED_SUFFIX)
-      elseif name and device and marked then
-        log:info("Thermostat %s is back on the account; renaming %s", serial, name)
-        RenameDevice(proxyId, (name:gsub(REMOVED_SUFFIX:gsub("%p", "%%%0"), "")))
-      end
-    end
-  end
-end
-
 --- Give the account's thermostats a companion driver each: the one it had, an unconnected one in the project, renamed
 --- for the thermostat, or a new one in the room its name names, else this driver's. One at a time, a few seconds
 --- apart. By itself, only thermostats not set up before get one, so a companion the integrator deletes stays deleted;
@@ -274,8 +218,13 @@ local function addThermostats(auto)
     end
     return false
   end
-  markRemovedCompanions()
-  local rooms, needs = projectRooms(), {}
+  -- A thermostat no longer on the account has its companion renamed, so the integrator can find and delete it.
+  local gone = {}
+  for serial, binding in pairs(bindings:getDynamicBindings(NS)) do
+    gone[binding.bindingId] = gState.devices[serial] == nil
+  end
+  companions:markGone(gone, REMOVED_SUFFIX)
+  local needs = {}
   for serial, device in pairs(gState.devices) do
     local binding = bindings:getDynamicBinding(NS, serial)
     if binding then
@@ -286,7 +235,7 @@ local function addThermostats(auto)
         consumer = COMPANION_BINDING,
         class = constants.THERMOSTAT_CLASS,
         name = name,
-        room = roomFor(name, rooms),
+        room = companions.roomNamed(name),
         key = serial,
       }
     end
