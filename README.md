@@ -343,11 +343,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- A Nuheat Thermostat the account driver adds shows in every room until its Show
-  Only in This Room action is run, as one added by hand does, and starts with
-  the account driver's Automatic Updates setting.
-- A Nuheat Thermostat goes in the room whose name is in the thermostat's name as
-  whole words, so "Kitchenette Floor" no longer goes in Kitchen.
+- Changed a Nuheat Thermostat the account driver adds to show in every room
+  until its Show Only in This Room action is run, as one added by hand does, and
+  to start with the account driver's Automatic Updates setting.
+- Changed a Nuheat Thermostat to go in the room whose name is in the
+  thermostat's name as whole words, so "Kitchenette Floor" no longer goes in
+  Kitchen.
 
 ### Fixed
 
