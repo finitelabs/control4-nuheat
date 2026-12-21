@@ -212,7 +212,8 @@ for setting it up.
 
 <!-- #endif -->
 
-You can also add the "Nuheat Thermostat" drivers yourself and bind each one to a
+You can also add the "Nuheat Thermostat" drivers yourself: install
+`nuheat_thermostat.c4z` from the same download, then bind each one to a
 thermostat connection on the "Nuheat" driver in the "Connections" tab. The
 driver connects any unbound ones it finds before adding new drivers.
 
