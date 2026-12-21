@@ -151,7 +151,7 @@ for setting it up.
 
 1. Extract and
    [install](https://www.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
-   all `.c4z` files.
+   `nuheat.c4z`. The **Nuheat Thermostat** driver comes with it.
 
 1. Use the "Search" tab to find the "Nuheat" driver and add it to your project.
 
@@ -190,7 +190,7 @@ for setting it up.
 
 1. Extract and
    [install](https://www.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
-   all `.c4z` files.
+   `nuheat.c4z`. The **Nuheat Thermostat** driver comes with it.
 
 1. Use the "Search" tab to find the "Nuheat" driver and add it to your project.
 
@@ -212,7 +212,8 @@ for setting it up.
 
 <!-- #endif -->
 
-You can also add the "Nuheat Thermostat" drivers yourself and bind each one to a
+You can also add the "Nuheat Thermostat" drivers yourself: install
+`nuheat_thermostat.c4z` from the same download, then bind each one to a
 thermostat connection on the "Nuheat" driver in the "Connections" tab. The
 driver connects any unbound ones it finds before adding new drivers.
 

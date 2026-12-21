@@ -92,6 +92,8 @@ you run its [Show Only in This Room](#show-only-in-this-room) action.
 
 To add one by hand instead:
 
+1. Install `nuheat_thermostat.c4z` from the same download as the **Nuheat**
+   driver.
 1. In Composer Pro, add the **Nuheat Thermostat** driver to your project.
 1. In the "Connections" tab, bind this driver's **Nuheat Thermostat** connection
    to the thermostat exposed by the **Nuheat** account driver.

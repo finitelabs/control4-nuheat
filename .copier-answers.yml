@@ -6,7 +6,7 @@ dc_pid: 0
 distributions:
 - oss
 - drivercentral
-embedded_drivers: ''
+embedded_drivers: nuheat:nuheat_thermostat
 extra_build_secrets: NUHEAT_CLIENT_ID C4_OAUTH_API_KEY C4_LINK_API_KEY C4_OAUTH_PRODUCTION
 extra_required_checks: ''
 github_org: finitelabs

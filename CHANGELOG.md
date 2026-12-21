@@ -37,6 +37,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Changed a Nuheat Thermostat to go in the room whose name is in the
   thermostat's name as whole words, so "Kitchenette Floor" no longer goes in
   Kitchen.
+- Changed the Nuheat driver to include the Nuheat Thermostat driver, so one file
+  is installed and updating it updates the thermostats too.
 
 ### Fixed
 
