@@ -110,7 +110,7 @@ can be added.
 
 1. Extract and
    [install](https://www.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
-   all `.c4z` files.
+   `nuheat.c4z`. The **Nuheat Thermostat** driver comes with it.
 
 1. Use the "Search" tab to find the "Nuheat" driver and add it to your project.
 
@@ -349,6 +349,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Changed a Nuheat Thermostat to go in the room whose name is in the
   thermostat's name as whole words, so "Kitchenette Floor" no longer goes in
   Kitchen.
+- Changed the Nuheat driver to include the Nuheat Thermostat driver, so one file
+  is installed and updating it updates the thermostats too.
 
 ### Fixed
 
