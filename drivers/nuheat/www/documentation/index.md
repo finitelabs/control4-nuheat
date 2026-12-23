@@ -22,14 +22,13 @@ ______________________________________________________________________
 > DISCLAIMER: This software is neither affiliated with nor endorsed by either
 > Control4 or Nuheat (Chemelex).
 
-Integrate [Nuheat Signature and Conductor](https://www.nuheat.com) floor-heating
-thermostats into Control4. This account driver links to your Nuheat account,
-discovers every thermostat on it, and exposes each one as a connection you bind
-to a companion **Nuheat Thermostat** driver, which appears in Control4 as a
-native thermostat with setpoint, mode, and hold control.
+Control [Nuheat Signature and Conductor](https://www.nuheat.com) floor-heating
+thermostats from Control4. Link the homeowner's Nuheat account once, and the
+driver adds a Control4 thermostat for each one on it, with its floor
+temperature, setpoint, mode and hold.
 
-The driver uses the official Nuheat OpenAPI. You sign in on Nuheat's own page,
-so your Nuheat password is never entered in Control4.
+You or the homeowner sign in on Nuheat's own page, so the Nuheat password is
+never entered in Control4.
 
 # <span style="color:#FF0547">Index</span>
 
@@ -69,7 +68,7 @@ so your Nuheat password is never entered in Control4.
 
 # <span style="color:#FF0547">System Requirements</span>
 
-- Control4 OS 3.3.0 or later
+- Control4 OS 3.3+
 - A Nuheat account with at least one Signature or Conductor thermostat set up in
   the Nuheat app
 - Internet access from the Control4 controller
@@ -78,53 +77,36 @@ so your Nuheat password is never entered in Control4.
 
 ## Nuheat
 
-The account driver, and the driver to add first. Run its **Link Account**
-action, open the link it shows, and sign in to Nuheat; it then discovers every
-thermostat on the account and creates a connection for each one. The **Nuheat
-Thermostat** drivers bind to those connections, so the account driver is the
-only place the account is linked and the only cloud connection that is opened.
+The account driver, and the only one you add. It links to the Nuheat account and
+adds a **Nuheat Thermostat** driver for each thermostat on it.
 
 **Key features:**
 
-- Sign-in on Nuheat's own page (OAuth), with the link kept short for typing
-- Automatic discovery of every thermostat on the account
-- One companion thermostat driver per thermostat, added, bound, and placed in
-  its room when the thermostat is first found
-- Account Linked and Account Not Linked events for programming
-- State refreshed on a configurable poll interval, and read back after every
-  change
+- One sign-in for every thermostat on the account, from a short link you can
+  send to the homeowner
+- Finds the thermostats, then adds, connects and names a driver for each
+- Events and a conditional for the account being linked or not
 
 ## Nuheat Thermostat
 
-The companion driver. Add one per physical thermostat and bind it to a
-thermostat connection on the account driver. Each one appears in Control4 as a
-native thermostat with setpoint, mode, and hold control.
+A Control4 thermostat for one Nuheat thermostat.
 
 **Key features:**
 
-- Setpoint, Heat/Off mode, and hold control (until the next schedule event, or
-  permanent)
-- Temperature values communicated in Celsius, with the Control4 proxy handling
-  display conversion to the project's configured scale
+- Floor temperature, heat setpoint, and Heat or Off mode
+- Until Next and Permanent holds
+- Floor temperature as a connection for other drivers
 
 # <span style="color:#FF0547">Compatibility</span>
 
-| Model            | Type                           |
-| ---------------- | ------------------------------ |
-| Nuheat Signature | Wi-Fi floor-heating thermostat |
-| Nuheat Conductor | Wi-Fi floor-heating thermostat |
+This driver works with Nuheat Signature and Nuheat Conductor thermostats.
 
-The thermostat's own schedule keeps running; the Nuheat OpenAPI does not offer
-schedule editing, so schedules are managed in the Nuheat app.
-
-If you have a model that works and is not listed, please
-[open an issue](https://github.com/finitelabs/control4-nuheat/issues/new) so it
-can be added.
+Nuheat doesn't let other systems edit a thermostat's schedule, so it isn't shown
+in Control4. Set it in the Nuheat app, and it keeps running on the thermostat.
 
 # <span style="color:#FF0547">Installer Setup</span>
 
-> ⚠️ Only a **_single_** Nuheat account driver instance is required per Nuheat
-> account. Add one **Nuheat Thermostat** driver per physical thermostat.
+> ⚠️ Only a **_single_** Nuheat driver is required per Nuheat account.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -158,30 +140,29 @@ for setting it up.
 1. Select the newly added driver in the "System Design" tab. You will notice
    that the `Cloud Status` reflects the license state. If you have purchased a
    license it will show `License Activated`, otherwise `Trial Running` and
-   remaining trial duration. Without an active license or trial the driver stops
-   reaching Nuheat five minutes after it loads, its thermostats go offline and
-   [`Driver Status`](#driver-status-read-only) shows `No active license`; it
-   starts again as soon as a license is active.
+   remaining trial duration.
 
 1. You can refresh license status by selecting the "DriverCentral Cloud" driver
    in the "System Design" tab and perform the "Check Drivers" action.
    <br><img alt="Check Drivers" src="./images/check-drivers.png" width="300"/>
 
 1. Run the [Link Account](#link-account) action. The
-   [`Authentication URL`](#authentication-url) property shows a link: open it in
-   a browser within ten minutes, sign in to Nuheat, and allow access.
+   [`Authentication URL`](#authentication-url) property shows a link. Open it
+   within ten minutes, sign in to Nuheat, and allow access. If the account is
+   the homeowner's, see
+   [Linking the Homeowner's Nuheat Account](#linking-the-homeowners-nuheat-account).
 
-1. After a few moments the [`Account Status`](#account-status-read-only) shows
-   `Linked` and the [`Driver Status`](#driver-status-read-only) shows
-   `Connected` with the number of thermostats found. If it does not, set the
-   [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`,
-   run Link Account again, and check the Lua output window for details.
+1. After a few moments the [`Driver Status`](#driver-status-read-only) will
+   display `Connected` with the number of thermostats found. If it doesn't,
+   [`Account Status`](#account-status-read-only) shows why.
 
-1. The driver then adds a "Nuheat Thermostat" driver for each thermostat on the
-   account, binds it, names it after the thermostat, and puts it in the room its
-   name names. Each one shows in every room's Navigators until you run its
-   **Show Only in This Room** action. [Add Thermostats](#add-thermostats) does
-   the same on demand.
+1. The driver adds a **Nuheat Thermostat** driver for each thermostat, connects
+   it, and names it after the thermostat. Each goes in the room whose name is in
+   the thermostat's name, as "Master Bathroom" for "Master Bathroom Floor", or
+   in this driver's room when there is none.
+
+1. Move any thermostat that is in the wrong room, then run each one's **Show
+   Only in This Room** action. Until you do, it shows in every room.
 
 <!-- #else -->
 
@@ -195,46 +176,40 @@ for setting it up.
 1. Use the "Search" tab to find the "Nuheat" driver and add it to your project.
 
 1. Run the [Link Account](#link-account) action. The
-   [`Authentication URL`](#authentication-url) property shows a link: open it in
-   a browser within ten minutes, sign in to Nuheat, and allow access.
+   [`Authentication URL`](#authentication-url) property shows a link. Open it
+   within ten minutes, sign in to Nuheat, and allow access. If the account is
+   the homeowner's, see
+   [Linking the Homeowner's Nuheat Account](#linking-the-homeowners-nuheat-account).
 
-1. After a few moments the [`Account Status`](#account-status-read-only) shows
-   `Linked` and the [`Driver Status`](#driver-status-read-only) shows
-   `Connected` with the number of thermostats found. If it does not, set the
-   [`Log Mode`](#log-mode--off--print--log--print-and-log-) property to `Print`,
-   run Link Account again, and check the Lua output window for details.
+1. After a few moments the [`Driver Status`](#driver-status-read-only) will
+   display `Connected` with the number of thermostats found. If it doesn't,
+   [`Account Status`](#account-status-read-only) shows why.
 
-1. The driver then adds a "Nuheat Thermostat" driver for each thermostat on the
-   account, binds it, names it after the thermostat, and puts it in the room its
-   name names. Each one shows in every room's Navigators until you run its
-   **Show Only in This Room** action. [Add Thermostats](#add-thermostats) does
-   the same on demand.
+1. The driver adds a **Nuheat Thermostat** driver for each thermostat, connects
+   it, and names it after the thermostat. Each goes in the room whose name is in
+   the thermostat's name, as "Master Bathroom" for "Master Bathroom Floor", or
+   in this driver's room when there is none.
+
+1. Move any thermostat that is in the wrong room, then run each one's **Show
+   Only in This Room** action. Until you do, it shows in every room.
 
 <!-- #endif -->
 
-You can also add the "Nuheat Thermostat" drivers yourself: install
-`nuheat_thermostat.c4z` from the same download, then bind each one to a
-thermostat connection on the "Nuheat" driver in the "Connections" tab. The
-driver connects any unbound ones it finds before adding new drivers.
-
-Each companion driver includes its own documentation accessible from within
-Composer Pro. Refer to the **Nuheat Thermostat** driver documentation for its
-property, connection, and programming reference.
+The **Nuheat Thermostat** driver has its own documentation, which you can open
+from Composer Pro.
 
 ## Linking the Homeowner's Nuheat Account
 
-The Nuheat account is usually the homeowner's, so you don't need their password.
-Run [Link Account](#link-account), copy the
-[`Authentication URL`](#authentication-url), and send it to the homeowner. They
-open it on any phone or computer within ten minutes, sign in to Nuheat, and
-allow access. That is all: the driver stays linked from then on, across reboots
-and updates.
+You don't need the homeowner's password. Run [Link Account](#link-account), copy
+the [`Authentication URL`](#authentication-url), and send it to them. They open
+it on any phone or computer within ten minutes, sign in to Nuheat, and allow
+access. The driver stays linked from then on, across reboots and updates. If the
+link expires first, run Link Account again for a new one.
 
-If the link expires first, run Link Account again for a new one. Once the
-thermostats are added, the homeowner can also link the account themselves from
-the Control4 app: open a Nuheat thermostat, go to **Extras**, press **Get
-Link**, and open the link shown. Each thermostat shows "Sign in to Nuheat from
-Extras" whenever the account is not linked.
+Once the thermostats are added, the homeowner can also link the account from the
+Control4 app. While the account isn't linked, each Nuheat thermostat shows "Sign
+in to Nuheat from Extras". They open the thermostat, go to **Extras**, press
+**Get Link**, and open the link it shows.
 
 ## Driver Setup
 
@@ -246,7 +221,11 @@ Extras" whenever the account is not linked.
 
 ##### Cloud Status (read-only)
 
-Displays the DriverCentral cloud license status.
+Displays the DriverCentral cloud license status. Without an active license,
+[Driver Status](#driver-status-read-only) reads `No active license` and the
+thermostats show offline until a license is active again. The driver stops once
+five minutes pass without a license, and connects again as soon as one is
+active.
 
 ##### Automatic Updates \[ Off | **_On_** \]
 
@@ -261,8 +240,8 @@ Enables or disables automatic driver updates from GitHub releases.
 
 ##### Update Channel \[ **_Production_** | Prerelease \]
 
-Sets the update channel considered during automatic updates from GitHub
-releases.
+Sets the update channel for which releases are considered during automatic
+updates from GitHub releases.
 
 <!-- #endif -->
 
@@ -270,20 +249,43 @@ releases.
 
 ##### Account Status (read-only)
 
-Displays the link state: `Linked`, a prompt to open the Authentication URL, or
-why the last sign-in failed (e.g. `The sign-in link expired`).
+Displays whether the driver is linked to the Nuheat account. It reads `Linked`,
+asks you to open the [`Authentication URL`](#authentication-url), or says why
+the last sign-in failed, as `The sign-in link expired`.
 
 ##### Authentication URL
 
-Displays the link to open to sign in to Nuheat while Link Account is waiting.
-Empty otherwise. Select and copy it to open it in a browser; an edit to it is
-undone.
+Displays the link to open to sign in to Nuheat, after you run
+[Link Account](#link-account). Copy it into a browser or send it to the
+homeowner. It is empty the rest of the time.
 
 #### Driver Settings
 
 ##### Driver Status (read-only)
 
-Displays the current status of the driver (e.g. `Connected (2 thermostats)`).
+Displays the current status of the driver.
+
+<div style="font-size: small">
+
+| Status                                                      | Meaning                                                                                                                                                                                      |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Not connected`                                             | The account isn't linked. Run [Link Account](#link-account). [`Account Status`](#account-status-read-only) shows why if a sign-in failed.                                                    |
+| `Connecting`                                                | Signing in to Nuheat after a restart. The driver keeps trying. If it stays, check the controller's internet access.                                                                          |
+| `Connected (2 thermostats)`                                 | Linked, with the number of thermostats on the account.                                                                                                                                       |
+| `Error retrieving thermostats: ...`                         | Linked, but the thermostats couldn't be read, with the reason. The driver tries again at the next [`Poll Interval`](#poll-interval--30-seconds--60-seconds--120-seconds--300-seconds-).      |
+| `Rate limited by Nuheat; retrying in 60s`                   | Nuheat is refusing requests for now. The driver continues by itself. If it happens often, set a longer [`Poll Interval`](#poll-interval--30-seconds--60-seconds--120-seconds--300-seconds-). |
+| `Adding thermostat 1 of 2...`                               | The driver is adding the **Nuheat Thermostat** drivers.                                                                                                                                      |
+| `Load the Nuheat Thermostat driver on the controller first` | The controller couldn't add the driver. Install `nuheat_thermostat.c4z` from the same download, then run [Add Thermostats](#add-thermostats).                                                |
+| `1 thermostat(s) got no driver`                             | Run [Add Thermostats](#add-thermostats) again.                                                                                                                                               |
+
+</div>
+
+<!-- #ifdef DRIVERCENTRAL -->
+
+Without an active license, Driver Status reads `No active license`; see
+[Cloud Status](#cloud-status-read-only).
+
+<!-- #endif -->
 
 ##### Driver Version (read-only)
 
@@ -306,7 +308,7 @@ Sets the logging level. Default is `3 - Info`.
 
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
-Sets the logging mode. Default is `Off`.
+Sets the logging mode. Default is `Off`. It goes back to `Off` after 3 hours.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -335,9 +337,9 @@ address is removed.
 
 ##### Poll Interval \[ 30 seconds | **_60 seconds_** | 120 seconds | 300 seconds \]
 
-Sets how often the driver reads the account's thermostats. A change made in
-Control4 is read back a few seconds after it is sent, whatever this is set to.
-Default is `60 seconds`.
+Sets how often the driver reads the thermostats. A change made at a thermostat
+or in the Nuheat app shows in Control4 at the next read. Default is
+`60 seconds`.
 
 ### Driver Actions
 
@@ -352,51 +354,42 @@ the current version.
 
 #### Link Account
 
-Starts a sign-in: the [`Authentication URL`](#authentication-url) property shows
-a link to open, valid for ten minutes. Once you sign in and allow access, the
-driver stays linked, across reboots, until you unlink it. After the first link,
-a customer can also link again from the Control4 app, with **Get Link** in any
-Nuheat thermostat's extras.
+Puts a sign-in link in [`Authentication URL`](#authentication-url), valid for
+ten minutes. Once someone opens it, signs in and allows access, the driver stays
+linked until you unlink it or Nuheat ends the sign-in.
 
 #### Unlink Account
 
-Signs out of Nuheat and forgets the account's tokens. Connection bindings are
-kept, so linking the same account again restores control without re-binding.
+Signs out of Nuheat. The thermostats show offline, and their connections and
+programming stay, so linking the same account again brings them back.
 
 #### Add Thermostats
 
-Adds a **Nuheat Thermostat** driver for every thermostat on the account that
-doesn't have one, and binds it. Any Nuheat Thermostat drivers already in the
-project that aren't bound are used first. A new driver goes in the room whose
-name matches the thermostat's Nuheat name (e.g. `Master Bathroom` for
-`Master Bathroom Floor`), or this driver's room when none matches. It shows in
-every room's Navigators until its **Show Only in This Room** action is run. Each
-driver is named after its thermostat, and follows it when it is renamed in the
-Nuheat app unless that driver's **Auto Rename Driver** property is Off.
+Adds and connects a **Nuheat Thermostat** driver for every thermostat that
+doesn't have one. It uses any unconnected Nuheat Thermostat driver in the
+project first, and renames it for the thermostat.
 
-The driver does this by itself for a thermostat the first time it finds it on
-the account. A driver you delete is not added back unless you run Add
-Thermostats. A project set up before this version keeps the drivers it has, and
-gets none added by itself for thermostats it already had.
+Use it to bring back a driver you deleted. A new thermostat on the account gets
+its driver without it.
 
-A driver whose thermostat is no longer on the account is renamed with
-` - REMOVED FROM NUHEAT`; copy any programming from it and delete it. If the
-thermostat comes back to the account, the next Add Thermostats restores the
-name.
+It also adds ` - REMOVED FROM NUHEAT` to the name of a driver whose thermostat
+is no longer on the account. Copy any programming you need from it, then delete
+it. If the thermostat comes back, running this again restores the name.
 
 #### Refresh Thermostats
 
-Re-reads the account and refreshes the discovered thermostats and their
-connection bindings.
+Reads the account now, and adds a driver for any new thermostat on it.
 
 #### Reset Driver
 
 > ⚠️ This will reset all connection bindings and delete any programming
 > associated with them.
 
-Signs out and removes all dynamically created thermostat connections. Run Link
-Account afterwards to rediscover from scratch. Useful if thermostats were added,
-removed, or renamed on the account.
+Disconnects every thermostat and signs out of Nuheat. Run
+[Link Account](#link-account) afterward to set them up from the start. The
+Nuheat Thermostat drivers in the project are reused, but one can end up on a
+different thermostat and take its name. Check each one's room and programming
+afterward.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -421,24 +414,23 @@ Monitoring is Enabled.
 
 ### `{Thermostat Name}` (provider, dynamic)
 
-One per thermostat on the account, created once signed in, with binding class
-`NUHEAT_THERMOSTAT`. Bind each to a **Nuheat Thermostat** driver; **Add
-Thermostats** does this for you.
+One for each thermostat on the account. The driver connects each to its **Nuheat
+Thermostat** driver for you.
 
 > **Note:** `{Thermostat Name}` is the thermostat's name in the Nuheat app.
 
 ## Programming Reference
 
-All thermostat control and feedback is on the **Nuheat Thermostat** companions,
-through the standard Control4 thermostat proxy (setpoint, mode, hold,
-temperature). The account driver has no variables of its own.
+Program each thermostat from its **Nuheat Thermostat** driver, as you would any
+Control4 thermostat. The events, conditional and command below are for the
+account.
 
 ### Events
 
-| Event              | Description                                                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account Linked     | Fires when the driver is linked to a Nuheat account, or links again after losing its sign-in. Not fired when a reboot restores the sign-in.                      |
-| Account Not Linked | Fires when the driver loses its Nuheat sign-in (for example, access was revoked in the Nuheat app) or is unlinked. Use it to send the integrator a notification. |
+| Event              | Description                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Account Linked     | Fires when the driver is linked to a Nuheat account, or links again after losing its sign-in. A reboot doesn't fire it. |
+| Account Not Linked | Fires when Nuheat ends the sign-in, or the account is unlinked. Use it to send a notification.                          |
 
 ### Conditionals
 
@@ -448,9 +440,9 @@ temperature). The account driver has no variables of its own.
 
 ### Commands
 
-| Command             | Parameters | Description                                          |
-| ------------------- | ---------- | ---------------------------------------------------- |
-| Refresh Thermostats | None       | Re-reads every thermostat on the account right away. |
+| Command             | Parameters | Description                                |
+| ------------------- | ---------- | ------------------------------------------ |
+| Refresh Thermostats | None       | Reads every thermostat on the account now. |
 
 <!-- #ifdef DRIVERCENTRAL -->
 
