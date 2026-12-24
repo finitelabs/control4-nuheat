@@ -22,11 +22,8 @@ ______________________________________________________________________
 > DISCLAIMER: This software is neither affiliated with nor endorsed by either
 > Control4 or Nuheat (Chemelex).
 
-This driver represents a single Nuheat floor-heating thermostat as a native
-Control4 thermostat, through the Control4 ThermostatV2 proxy. It does not talk
-to the cloud itself. It binds to the **Nuheat** account driver, which hands it
-the device and its live state. The driver adapts its capabilities (heat-only,
-heat setpoint, temperature range) to the device it is given.
+A Control4 thermostat for one Nuheat Signature or Conductor floor-heating
+thermostat, used with the **Nuheat** driver.
 
 # <span style="color:#FF0547">Index</span>
 
@@ -60,47 +57,37 @@ heat setpoint, temperature range) to the device it is given.
 
 # <span style="color:#FF0547">System Requirements</span>
 
-- Control4 OS 3.3.0 or later
-- A configured **Nuheat** account driver in the same project, signed in and
-  reporting at least one thermostat
+- Control4 OS 3.3+
+- The **Nuheat** driver, linked to the account the thermostat is on
 
 # <span style="color:#FF0547">Features</span>
 
-- Native Control4 ThermostatV2 proxy integration
-- Current floor temperature, heat setpoint, and Heat/Off mode
-- Hold options (Until Next, Permanent)
-- Floor temperature exposed as a temperature-value connection for other drivers
-- Temperature values communicated in Celsius, with the Control4 proxy handling
-  display conversion to the project's configured scale
+- Floor temperature, heat setpoint, and Heat or Off mode
+- Until Next and Permanent holds
+- Fahrenheit or Celsius, chosen in Navigator
+- Floor temperature as a connection for other drivers
 
 # <span style="color:#FF0547">Compatibility</span>
 
-Works with any Nuheat Signature or Conductor thermostat discovered by the
-**Nuheat** account driver. Nuheat is heat-only, so cooling and dual-setpoint
-capabilities are not advertised. The heat setpoint ranges from 5 to 40 °C (41 to
-104 °F).
+Works with the Nuheat Signature and Conductor thermostats on the **Nuheat**
+driver's account. They only heat, so there is no Cool or Auto mode. The setpoint
+ranges from 41 to 104 °F (5 to 40 °C).
 
 # <span style="color:#FF0547">Installer Setup</span>
 
-Refer to the main **Nuheat** account driver documentation for linking the
-account. Once the account driver is linked, it adds and binds one of these
-drivers per thermostat, in the room the thermostat's name names, so you usually
-don't add this driver yourself. Each one shows in every room's Navigators until
-you run its [Show Only in This Room](#show-only-in-this-room) action.
-
 ## Adding the Driver
 
-To add one by hand instead:
-
-1. Install `nuheat_thermostat.c4z` from the same download as the **Nuheat**
-   driver.
-1. In Composer Pro, add the **Nuheat Thermostat** driver to your project.
-1. In the "Connections" tab, bind this driver's **Nuheat Thermostat** connection
-   to the thermostat exposed by the **Nuheat** account driver.
-1. The driver automatically synchronizes its state and capabilities once bound,
-   and renames itself after the thermostat (see
-   [Auto Rename Driver](#auto-rename-driver--off--on-)). The **Serial ID**
-   property shows which thermostat it is bound to.
+1. Add the **Nuheat** driver and link the account (see that driver's
+   documentation).
+1. The Nuheat driver adds a **Nuheat Thermostat** for each thermostat on the
+   account and connects it. If one is missing, run the Nuheat driver's **Add
+   Thermostats** action.
+1. Check that it is in the right room, then run
+   [Show Only in This Room](#show-only-in-this-room).
+1. To add one by hand, add a **Nuheat Thermostat** and bind its
+   [Nuheat Thermostat](#nuheat-thermostat-consumer) connection. If Composer's
+   Search tab doesn't list it, install `nuheat_thermostat.c4z` from the same
+   download as the Nuheat driver first.
 
 ## Driver Properties
 
@@ -123,8 +110,17 @@ the Nuheat driver or any Nuheat Thermostat driver changes it on all of them.
 
 #### Driver Status (read-only)
 
-Displays the current status (e.g. `Online`, `Offline`, or
-`Waiting for thermostat`).
+Displays the current status of the driver.
+
+<div style="font-size: small">
+
+| Status                   | Meaning                                                                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Online`                 | The thermostat is connected.                                                                                                                                          |
+| `Offline`                | Nuheat reports the thermostat offline, it was removed from the account, or the account isn't linked. Check the thermostat's Wi-Fi and the **Nuheat** driver's status. |
+| `Waiting for thermostat` | Nothing has come from the **Nuheat** driver yet. Check that the [Nuheat Thermostat](#nuheat-thermostat-consumer) connection is bound and that driver is `Connected`.  |
+
+</div>
 
 #### Driver Version (read-only)
 
@@ -142,7 +138,7 @@ name of your own.
 
 #### Serial ID (read-only)
 
-Displays the serial number of the Nuheat thermostat this driver is bound to.
+Displays the serial number of the Nuheat thermostat this driver is connected to.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -161,7 +157,7 @@ Sets the logging level. Default is `3 - Info`.
 
 #### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
-Sets the logging mode. Default is `Off`.
+Sets the logging mode. Default is `Off`. It goes back to `Off` after 3 hours.
 
 <!-- #ifdef DRIVERCENTRAL -->
 
@@ -193,58 +189,44 @@ only while Cloud Monitoring is Enabled.
 
 ### Show Only in This Room
 
-Shows this thermostat in the Navigators of the room it is in, and hides it in
-every other room. Run it once the account driver has added it, and again after
-moving it to another room. The Lua output says what it did. A room doesn't use
-this thermostat as its own temperature control, as it reads the floor, and the
-action doesn't connect it as one.
+Shows this thermostat in the room it is in, and hides it in every other room.
+Run it again after moving the thermostat to another room. The room doesn't use
+it as the room's own thermostat, because it reads the floor.
 
 ## Connections
 
-### Thermostat (provider)
-
-The Control4 ThermostatV2 proxy connection, automatically managed by the driver.
-Program against this like any Control4 thermostat.
-
 ### Nuheat Thermostat (consumer)
 
-Bind this to a thermostat exposed by the **Nuheat** account driver. This is how
-the driver receives its device and live state.
+Connects this driver to its thermostat on the **Nuheat** driver. It is normally
+bound for you.
 
 ### Temperature (provider)
 
-Outputs the thermostat's current floor temperature to other Control4 drivers via
-a `TEMPERATURE_VALUE` connection (both Celsius and Fahrenheit).
+Gives the floor temperature to another driver that takes a temperature
+connection.
 
 # <span style="color:#FF0547">Schedules and Holds</span>
 
-The thermostat runs its own weekly schedule, which is managed in the Nuheat app:
-the Nuheat OpenAPI does not offer schedule editing, so it is not shown in
-Control4.
+The thermostat follows its own weekly schedule, which is set in the Nuheat app.
+Nuheat doesn't let other systems edit it, so it isn't shown in Control4.
 
-Setting a temperature in Control4 holds it until the next schedule event, or
-keeps a permanent hold at the new temperature if one is active. The hold mode
-can also be set directly: **Until Next**, **Permanent**, or **Off** to resume
-the schedule. Switching the HVAC mode back to **Heat** resumes the schedule.
+Changing the temperature holds it until the next scheduled event. If a Permanent
+hold is on, it stays on at the new temperature. Set the hold to Off to go back
+to the schedule.
 
-**Permanent** is the thermostat's Manual mode, which holds until something
-changes it. **Off** is Standby: Manual at 5 °C (41 °F), which the Nuheat app
-shows as Standby. Setting a temperature from Standby holds it until the next
-schedule event.
+Off mode holds the thermostat at 41 °F (5 °C), which the Nuheat app shows as
+Standby. Turning it back to Heat resumes the schedule. Changing the temperature
+while it is Off turns the heat on until the next scheduled event.
 
 # <span style="color:#FF0547">Linking from the Control4 App</span>
 
-The thermostat's extras in the Control4 app have a **Nuheat Account** section
-showing whether the account is linked. If it is not (after **Unlink Account**,
-or if Nuheat stops accepting the sign-in), the section shows a **Get Link**
-button: press it, then open the link it shows in a browser within ten minutes
-and sign in to Nuheat. The account driver picks up the sign-in and every
-thermostat reconnects. While the account is not linked, the thermostat screen
-shows "Sign in to Nuheat from Extras".
+While the Nuheat account isn't linked, the thermostat shows "Sign in to Nuheat
+from Extras". To link it from the Control4 app, open the thermostat, go to
+**Extras**, press **Get Link**, open the link in a browser within ten minutes,
+and sign in to Nuheat. Every thermostat on the account then reconnects.
 
-The first link is started from the account driver's **Link Account** action,
-since this driver is only added once the account driver has found the
-thermostats. The integrator can send that link to the homeowner to sign in.
+The first link is made from the **Nuheat** driver, before any thermostat is
+added.
 
 <!-- #ifdef DRIVERCENTRAL -->
 

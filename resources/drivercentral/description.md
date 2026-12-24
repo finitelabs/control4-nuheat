@@ -8,9 +8,8 @@ Nuheat (Chemelex).*
 Control Nuheat Signature and Conductor floor-heating thermostats from Control4.
 Each thermostat is a native Control4 thermostat with its floor temperature,
 setpoint, mode and hold, so heated floors sit beside the rest of the home's
-climate control in Navigator and in programming. The drivers use Nuheat's
-official service, and the homeowner signs in on Nuheat's own page, so their
-password is never entered in Control4.
+climate control in Navigator and in programming. The homeowner signs in on
+Nuheat's own page, so their password is never entered in Control4.
 
 ## Features
 
@@ -20,7 +19,7 @@ password is never entered in Control4.
 - Until Next and Permanent hold
 - Sign-in on Nuheat's own page, from a short link sent to the homeowner or from
   the thermostat's Extras in the Control4 app
-- Every thermostat on the account found, and added to its room in one step
+- A driver added, connected and named for each thermostat on the account
 - Floor temperature as a connection for other drivers
 - Account Linked and Account Not Linked events for programming
 
@@ -28,14 +27,13 @@ password is never entered in Control4.
 
 ### Nuheat
 
-The account driver. It links the homeowner's Nuheat account, finds every
-thermostat on it, and adds a Nuheat Thermostat for each one with its Add
-Thermostats action.
+The account driver, and the only one you add. Link the homeowner's Nuheat
+account once, and it adds a Nuheat Thermostat driver for each thermostat on it.
 
 ### Nuheat Thermostat
 
-A native Control4 thermostat for one Nuheat thermostat, with floor temperature,
-setpoint, mode and hold.
+A Control4 thermostat for one Nuheat thermostat. The Nuheat driver adds and
+connects it for you.
 
 ## System requirements
 
@@ -45,6 +43,6 @@ setpoint, mode and hold.
 
 ## Compatibility
 
-Works with Nuheat Signature and Conductor thermostats. Nuheat's official API
-does not offer schedule editing, so each thermostat's schedule is managed in the
-Nuheat app and keeps running on the thermostat.
+Works with Nuheat Signature and Conductor thermostats. Nuheat doesn't let other
+systems edit a thermostat's schedule, so it is set in the Nuheat app and keeps
+running on the thermostat.
