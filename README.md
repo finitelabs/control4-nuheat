@@ -344,6 +344,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   thermostat now keeps the scale chosen in Navigator.
 - Fixed a Nuheat Thermostat connected to another thermostat showing the last
   one's readings until the new one reported its own.
+- Fixed the Nuheat Thermostat's Temperature connection being listed under
+  Audio/Video in Composer and never sending a reading. It is now a Control
+  connection that gives the temperature to another driver. A thermostat already
+  in a project gets it with the update, and the old entry goes away when the
+  controller next restarts.
 - Fixed the Prerelease Update Channel installing an older release when a newer
   beta was out.
 - Fixed Update Drivers going back to an older release after Update Channel was
