@@ -18,27 +18,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
-## Unreleased
+## v20261229 - 2026-12-29
 
 ### Added
 
-- Added setting up thermostats by itself: a thermostat found on the account for
-  the first time gets its Nuheat Thermostat driver, bound and in its room, with
-  no action to run. A driver you delete isn't added back unless you run Add
-  Thermostats, and an existing project gets nothing added by the update.
-- Added a Show Only in This Room action to the Nuheat Thermostat, which keeps it
-  to the room it is in.
-
-### Changed
-
-- Changed a Nuheat Thermostat the account driver adds to show in every room
-  until its Show Only in This Room action is run, as one added by hand does, and
-  to start with the account driver's Automatic Updates setting.
-- Changed a Nuheat Thermostat to go in the room whose name is in the
-  thermostat's name as whole words, so "Kitchenette Floor" no longer goes in
-  Kitchen.
-- Changed the Nuheat driver to include the Nuheat Thermostat driver, so one file
-  is installed and updating it updates the thermostats too.
+- Added automatic setup of thermostats, so each new one on the account gets its
+  Nuheat Thermostat driver, connected and in the room its name names, with no
+  action to run. One you delete isn't added back, and updating an existing
+  project adds none.
+- Added the Show Only in This Room action to the Nuheat Thermostat, which hides
+  it in every other room.
 
 ### Fixed
 
@@ -49,11 +38,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   thermostat now keeps the scale chosen in Navigator.
 - Fixed a Nuheat Thermostat connected to another thermostat showing the last
   one's readings until the new one reported its own.
-- Fixed the Nuheat Thermostat's Temperature connection being listed under
-  Audio/Video in Composer and never sending a reading. It is now a Control
-  connection that gives the temperature to another driver. A thermostat already
-  in a project gets it with the update, and the old entry goes away when the
-  controller next restarts.
+- Fixed the Nuheat Thermostat's Temperature connection, which was listed under
+  Audio/Video in Composer and never sent a reading. The old entry goes away when
+  the controller next restarts.
 
 <!-- #ifdef OSS -->
 
@@ -65,6 +52,17 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   old driver file now stays in place.
 
 <!-- #endif -->
+
+### Changed
+
+- Changed a Nuheat Thermostat the account driver adds to show in every room
+  until its Show Only in This Room action is run, as one added by hand does, and
+  to start with the account driver's Automatic Updates setting.
+- Changed a Nuheat Thermostat to go in the room whose name is in the
+  thermostat's name as whole words, so "Kitchenette Floor" no longer goes in
+  Kitchen.
+- Changed the Nuheat driver to include the Nuheat Thermostat driver, so one file
+  is installed and updating it updates the thermostats too.
 
 ## v20261127 - 2026-11-27
 
