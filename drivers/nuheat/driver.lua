@@ -18,6 +18,7 @@ require("drivers-common-public.global.timer")
 JSON = require("JSON")
 
 local log = require("lib.logging")
+local persist = require("lib.persist")
 local bindings = require("lib.bindings")
 local companions = require("lib.companions")
 local embedded = require("lib.embedded")
@@ -384,10 +385,57 @@ end
 --- change after start-up, false when start-up found no stored sign-in.
 --- @type boolean|nil
 local gWasLinked = nil
+local REMINDER = "NuheatLinkReminder"
+
+local function clearReminder()
+  CancelTimer(REMINDER)
+  persist:delete(REMINDER)
+end
+
+local function sendReminder()
+  local agents = C4:GetDevicesByC4iName("control4_agent_notification.c4i")
+  local agent = type(agents) == "table" and next(agents)
+  local id = tonumber(agent)
+  if not id then
+    log:warn("Cannot send Nuheat reminder: no Push Notification agent")
+    return false
+  end
+  local name = C4:GetDeviceData(C4:GetDeviceID(), "name")
+  local subject = IsEmpty(name) and "Nuheat" or name
+  local result = C4:SendToDevice(id, "SEND_NOTIFICATION", {
+    SUBJECT = subject .. " account disconnected",
+    MESSAGE = "Open a Nuheat thermostat in Control4 and select Extras > Get Link to sign in again.",
+    SEVERITY = 2,
+    CATEGORY = 2,
+    ADD_TIMESTAMP = 1,
+  })
+  return result ~= false
+end
+
+-- Keep the deadline across Director restarts. A missed day warrants one push.
+local function scheduleReminder()
+  if gAuth.linked or not licensed() then
+    return
+  end
+  local now = os.time()
+  local due = tonumber(persist:get(REMINDER)) or now
+  if due <= now then
+    local ok, sent = pcall(sendReminder)
+    local delay = ONE_DAY
+    if not ok or not sent then
+      delay = 15 * ONE_MINUTE
+      log:warn("Nuheat reminder failed, retrying in 15 minutes: %s", sent)
+    end
+    due = now + delay / ONE_SECOND
+    persist:set(REMINDER, due)
+  end
+  SetTimer(REMINDER, math.min(ONE_DAY, (due - now) * ONE_SECOND), scheduleReminder)
+end
 
 --- @param authenticated boolean
 --- @param reason string|nil
-local function onAuthChanged(authenticated, reason)
+--- @param resetting? boolean
+local function onAuthChanged(authenticated, reason, resetting)
   -- A sign-in or refresh already in flight when the gate stopped the account changes nothing until a license is back.
   if not licensed() then
     return
@@ -396,13 +444,17 @@ local function onAuthChanged(authenticated, reason)
   pushAuth()
   -- A stored sign-in restored at start-up is not news; a first link, a recovery
   -- and any loss are.
+  local lostLink = not authenticated and gWasLinked ~= false
   if authenticated and gWasLinked == false then
     C4:FireEventByID(EVENT.ACCOUNT_LINKED)
-  elseif not authenticated and gWasLinked ~= false then
+  elseif lostLink then
     C4:FireEventByID(EVENT.ACCOUNT_NOT_LINKED)
   end
   gWasLinked = authenticated
   if authenticated then
+    if persist:get(REMINDER) then
+      clearReminder()
+    end
     C4:UpdateProperty("Account Status", "Linked")
     UpdateProperty("Authentication URL", "")
     refreshThermostats()
@@ -417,6 +469,9 @@ local function onAuthChanged(authenticated, reason)
   end
   gState.devices = {}
   gListed = false
+  if lostLink and not resetting then
+    scheduleReminder()
+  end
 end
 
 --- @param link string
@@ -494,6 +549,9 @@ local function startAccount()
     C4:UpdateProperty("Driver Status", "Connecting")
   else
     gWasLinked = false
+    if persist:get(REMINDER) then
+      scheduleReminder()
+    end
     C4:UpdateProperty("Account Status", "Not linked: run the Link Account action")
     C4:UpdateProperty("Driver Status", "Not connected")
     -- Companions keep the last state they were sent, which an update or a
@@ -505,6 +563,7 @@ end
 --#ifdef DRIVERCENTRAL
 --- The license gate stopped the account: nothing reaches Nuheat and the thermostats go offline until a license is back.
 local function stopAccount()
+  CancelTimer(REMINDER)
   stopPolling()
   CancelTimer("NuheatReadback")
   client:stop()
@@ -570,6 +629,7 @@ OnDriverLateInit = diagnostics:wrapLateInit(OnDriverLateInit)
 --#endif
 
 function OnDriverDestroyed()
+  CancelTimer(REMINDER)
   stopPolling()
   CancelTimer("UpdateCheck")
   CancelTimer("NuheatReadback")
@@ -761,7 +821,8 @@ function EC.Reset_Driver(tParams)
     companions:reset()
     gState.devices = {}
     gOffered = {}
-    client:unlink()
+    clearReminder()
+    client:unlink(true)
     --#ifdef DRIVERCENTRAL
     UpdateProperty("Cloud Monitoring", "Enabled", true)
     --#endif

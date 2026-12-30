@@ -19,7 +19,7 @@ local Thermostat = require("nuheat.thermostat")
 --- @class NuheatClient
 --- @field grant table|nil The auth_code_grant object, once start() has run.
 --- @field _onLink fun(link: string)
---- @field _onAuthChanged fun(authenticated: boolean, reason: string|nil)
+--- @field _onAuthChanged fun(authenticated: boolean, reason: string|nil, resetting?: boolean)
 local Client = {}
 Client.__index = Client
 
@@ -40,7 +40,7 @@ local function inProduction()
 end
 
 --- Creates a Nuheat client.
---- @param options? table { onLink = fun(link: string), onAuthChanged = fun(authenticated: boolean, reason: string|nil), allowed = fun(): boolean }
+--- @param options? table { onLink = fun(link: string), onAuthChanged = fun(authenticated: boolean, reason: string|nil, resetting?: boolean), allowed = fun(): boolean }
 --- @return NuheatClient client
 function Client:new(options)
   options = options or {}
@@ -121,9 +121,6 @@ function Client:start()
   grant.notifyHandler.MakeStateFailed = function(_, responseCode)
     linkFailed("Control4's sign-in service refused the request (" .. tostring(responseCode) .. ")")
   end
-  grant.notifyHandler.RefreshTokenDeleted = function()
-    self._onAuthChanged(false, "Signed out")
-  end
   self.grant = grant
   return willRefresh == true
 end
@@ -139,9 +136,11 @@ function Client:link()
 end
 
 --- Forget the account's tokens.
-function Client:unlink()
+--- @param resetting? boolean A driver reset also forgets any pending reminders.
+function Client:unlink(resetting)
   if self.grant then
     self.grant:DeleteRefreshToken()
+    self._onAuthChanged(false, "Signed out", resetting)
   end
 end
 
