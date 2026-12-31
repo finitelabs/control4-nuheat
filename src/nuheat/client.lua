@@ -19,7 +19,7 @@ local Thermostat = require("nuheat.thermostat")
 --- @class NuheatClient
 --- @field grant table|nil The auth_code_grant object, once start() has run.
 --- @field _onLink fun(link: string)
---- @field _onAuthChanged fun(authenticated: boolean, reason: string|nil, resetting?: boolean)
+--- @field _onAuthChanged fun(authenticated: boolean, reason: string|nil, rejected?: boolean)
 local Client = {}
 Client.__index = Client
 
@@ -40,7 +40,7 @@ local function inProduction()
 end
 
 --- Creates a Nuheat client.
---- @param options? table { onLink = fun(link: string), onAuthChanged = fun(authenticated: boolean, reason: string|nil, resetting?: boolean), allowed = fun(): boolean }
+--- @param options? table { onLink = fun(link: string), onAuthChanged = fun(authenticated: boolean, reason: string|nil, rejected?: boolean), allowed = fun(): boolean }
 --- @return NuheatClient client
 function Client:new(options)
   options = options or {}
@@ -97,12 +97,12 @@ function Client:start()
     self._onAuthChanged(true)
   end
   grant.notifyHandler.AccessTokenDenied = function(_, err, description)
-    self._onAuthChanged(false, description or err or "Nuheat refused the sign-in")
+    self._onAuthChanged(false, description or err or "Nuheat refused the sign-in", true)
   end
-  -- A sign-in started while already signed in that then fails leaves the
-  -- existing token in place, so it only clears the link.
+  -- A failed replacement link leaves the existing sign-in in place, even
+  -- while its stored token is still being refreshed after a restart.
   local function linkFailed(reason)
-    if self:isAuthenticated() then
+    if self:isAuthenticated() or grant.REFRESH_TOKEN then
       log:info("A new sign-in did not complete (%s); keeping the existing one", reason)
       self._onLink("")
     else
@@ -121,6 +121,9 @@ function Client:start()
   grant.notifyHandler.MakeStateFailed = function(_, responseCode)
     linkFailed("Control4's sign-in service refused the request (" .. tostring(responseCode) .. ")")
   end
+  grant.notifyHandler.RefreshTokenDeleted = function()
+    self._onAuthChanged(false, "Signed out")
+  end
   self.grant = grant
   return willRefresh == true
 end
@@ -136,11 +139,9 @@ function Client:link()
 end
 
 --- Forget the account's tokens.
---- @param resetting? boolean A driver reset also forgets any pending reminders.
-function Client:unlink(resetting)
+function Client:unlink()
   if self.grant then
     self.grant:DeleteRefreshToken()
-    self._onAuthChanged(false, "Signed out", resetting)
   end
 end
 

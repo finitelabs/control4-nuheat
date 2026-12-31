@@ -18,6 +18,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Added
+
+- Added a Control4 push notification when Nuheat rejects a saved sign-in.
+  Reminders repeat daily until you sign in again or run Unlink Account. If you
+  programmed a push for Account Not Linked, remove that action to avoid
+  duplicate alerts.
+
 ## v20261229 - 2026-12-29
 
 ### Added

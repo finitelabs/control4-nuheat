@@ -398,18 +398,17 @@ local function sendReminder()
   local id = tonumber(agent)
   if not id then
     log:warn("Cannot send Nuheat reminder: no Push Notification agent")
-    return false
+    return
   end
   local name = C4:GetDeviceData(C4:GetDeviceID(), "name")
   local subject = IsEmpty(name) and "Nuheat" or name
-  local result = C4:SendToDevice(id, "SEND_NOTIFICATION", {
+  SendToDevice(id, "SEND_NOTIFICATION", {
     SUBJECT = subject .. " account disconnected",
     MESSAGE = "Open a Nuheat thermostat in Control4 and select Extras > Get Link to sign in again.",
     SEVERITY = 2,
     CATEGORY = 2,
     ADD_TIMESTAMP = 1,
   })
-  return result ~= false
 end
 
 -- Keep the deadline across Director restarts. A missed day warrants one push.
@@ -419,23 +418,21 @@ local function scheduleReminder()
   end
   local now = os.time()
   local due = tonumber(persist:get(REMINDER)) or now
-  if due <= now then
-    local ok, sent = pcall(sendReminder)
-    local delay = ONE_DAY
-    if not ok or not sent then
-      delay = 15 * ONE_MINUTE
-      log:warn("Nuheat reminder failed, retrying in 15 minutes: %s", sent)
-    end
-    due = now + delay / ONE_SECOND
+  local send = due <= now
+  if send then
+    due = now + ONE_DAY / ONE_SECOND
     persist:set(REMINDER, due)
   end
   SetTimer(REMINDER, math.min(ONE_DAY, (due - now) * ONE_SECOND), scheduleReminder)
+  if send then
+    sendReminder()
+  end
 end
 
 --- @param authenticated boolean
 --- @param reason string|nil
---- @param resetting? boolean
-local function onAuthChanged(authenticated, reason, resetting)
+--- @param rejected? boolean
+local function onAuthChanged(authenticated, reason, rejected)
   -- A sign-in or refresh already in flight when the gate stopped the account changes nothing until a license is back.
   if not licensed() then
     return
@@ -469,7 +466,7 @@ local function onAuthChanged(authenticated, reason, resetting)
   end
   gState.devices = {}
   gListed = false
-  if lostLink and not resetting then
+  if lostLink and rejected then
     scheduleReminder()
   end
 end
@@ -484,6 +481,9 @@ local function onLink(link)
   elseif gAuth.linked then
     gAuth.status = "Linked"
     C4:UpdateProperty("Account Status", "Linked")
+  elseif gWasLinked == nil then
+    gAuth.status = "Signing in..."
+    C4:UpdateProperty("Account Status", gAuth.status)
   end
   pushAuth()
 end
@@ -549,14 +549,14 @@ local function startAccount()
     C4:UpdateProperty("Driver Status", "Connecting")
   else
     gWasLinked = false
-    if persist:get(REMINDER) then
-      scheduleReminder()
-    end
     C4:UpdateProperty("Account Status", "Not linked: run the Link Account action")
     C4:UpdateProperty("Driver Status", "Not connected")
     -- Companions keep the last state they were sent, which an update or a
     -- removed sign-in can leave saying Linked.
     pushAuth()
+    if persist:get(REMINDER) then
+      scheduleReminder()
+    end
   end
 end
 
@@ -792,6 +792,7 @@ end
 
 function EC.Unlink_Account()
   log:trace("EC.Unlink_Account()")
+  clearReminder()
   client:unlink()
 end
 
@@ -822,7 +823,7 @@ function EC.Reset_Driver(tParams)
     gState.devices = {}
     gOffered = {}
     clearReminder()
-    client:unlink(true)
+    client:unlink()
     --#ifdef DRIVERCENTRAL
     UpdateProperty("Cloud Monitoring", "Enabled", true)
     --#endif
