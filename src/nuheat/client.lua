@@ -97,7 +97,8 @@ function Client:start()
     self._onAuthChanged(true)
   end
   grant.notifyHandler.AccessTokenDenied = function(_, err, description)
-    self._onAuthChanged(false, description or err or "Nuheat refused the sign-in", true)
+    log:warn("Nuheat refused the sign-in: %s", description or err or "no reason given")
+    self._onAuthChanged(false, "Nuheat refused the sign-in", true)
   end
   -- A failed replacement link leaves the existing sign-in in place, even
   -- while its stored token is still being refreshed after a restart.

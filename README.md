@@ -345,6 +345,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   each Nuheat Thermostat's Extras. Turn it off in a project that already sends a
   notification from the Account Not Linked event.
 
+### Fixed
+
+- Fixed Account Status showing `invalid_grant` when Nuheat ends the sign-in. It
+  now says Nuheat refused the sign-in.
+
 ## v20261229 - 2026-12-29
 
 ### Added

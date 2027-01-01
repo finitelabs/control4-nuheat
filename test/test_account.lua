@@ -447,6 +447,7 @@ end
 T.section("a controller off for days sends one push, and a clock set back waits a day at most")
 rejectSignIn()
 T.eq("a push", #pushes, 11)
+T.eq("Account Status says so in plain words", props["Account Status"], "Nuheat refused the sign-in")
 now = now + 4 * 86400
 restartAccount()
 T.eq("one for the days missed", #pushes, 12)
