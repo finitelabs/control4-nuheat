@@ -338,17 +338,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
-- Added a push notification that tells the homeowner how to sign in again when
-  Nuheat ends the sign-in. It repeats daily for a week until the account is
-  linked.
-- Added a Sign-in Reminders setting, On by default, to the Nuheat driver and to
-  each Nuheat Thermostat's Extras. Turn it off in a project that already sends a
-  notification from the Account Not Linked event.
+- Added a Sign-in Reminders setting in Composer and Extras, On by default, which
+  sends the homeowner a push notification on how to sign in again when Nuheat
+  ends the sign-in, then one a day for up to a week. Turn it Off in a project
+  that already sends one from the Account Not Linked event.
 
 ### Fixed
 
-- Fixed Account Status showing `invalid_grant` when Nuheat ends the sign-in. It
-  now says Nuheat refused the sign-in.
+- Fixed Account Status showing an error code instead of saying that Nuheat
+  refused the sign-in.
 
 ## v20261229 - 2026-12-29
 
