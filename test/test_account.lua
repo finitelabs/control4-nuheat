@@ -42,7 +42,7 @@ require("nuheat.client")
 
 local requests = {}
 local thermostats = { THERMOSTAT }
-local tokenStatus = 200
+local tokenStatus, stateStatus = 200, 200
 local apiStatus, apiHeaders = 200, {}
 urlDo = function(method, url, data, headers, callback, context)
   table.insert(requests, { method = method, url = url, data = data, headers = headers })
@@ -50,7 +50,7 @@ urlDo = function(method, url, data, headers, callback, context)
   if url == "https://apps.control4driversdev.com/state" and method == "POST" then
     code, body = 200, { nonce = "nonce-1", expiresAt = os.time() + 300 }
   elseif url:find("^https://apps%.control4driversdev%.com/state%?") then
-    code, body = 200, { code = "auth-code" }
+    code, body = stateStatus, { code = stateStatus == 200 and "auth-code" or nil }
   elseif url == constants.TOKEN_ENDPOINT and tokenStatus ~= 200 then
     code, body = tokenStatus, { error = "invalid_grant" }
   elseif url == constants.TOKEN_ENDPOINT then
@@ -344,6 +344,16 @@ T.truthy(
 
 T.eq("manual unlink sends no push", #pushes, 0)
 T.eq("manual unlink starts no timer", timers.NuheatLinkReminder, nil)
+
+T.section("a sign-in link Control4 refuses is cleared, and says why")
+stateStatus = 401
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_CheckState.callback()
+stateStatus = 200
+T.eq("the link is cleared", props["Authentication URL"], "")
+T.eq("Account Status says why", props["Account Status"], "Control4's sign-in service refused the link")
+auth = lastSend("authStatus")
+T.eq("and so do the companions", auth and auth.params.STATUS, "Control4's sign-in service refused the link")
 
 T.section("Get Link pressed in the app starts a sign-in")
 requests = {}

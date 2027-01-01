@@ -113,6 +113,9 @@ function Client:start()
   grant.notifyHandler.LinkCodeDenied = function(_, err, description)
     linkFailed(description or err or "Access was denied")
   end
+  grant.notifyHandler.LinkCodeError = function()
+    linkFailed("Control4's sign-in service refused the link")
+  end
   grant.notifyHandler.LinkCodeExpired = function()
     linkFailed("The sign-in link expired")
   end

@@ -18,6 +18,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Fixed
+
+- Fixed Account Status still asking to open a sign-in link after Control4's
+  sign-in service refused it. It now says the link was refused.
+
 ## v20270101 - 2027-01-01
 
 ### Added
