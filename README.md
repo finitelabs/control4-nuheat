@@ -334,7 +334,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
-## Unreleased
+## v20270101 - 2027-01-01
 
 ### Added
 
