@@ -42,6 +42,7 @@ require("nuheat.client")
 
 local requests = {}
 local thermostats = { THERMOSTAT }
+local tokenStatus = 200
 local apiStatus, apiHeaders = 200, {}
 urlDo = function(method, url, data, headers, callback, context)
   table.insert(requests, { method = method, url = url, data = data, headers = headers })
@@ -50,6 +51,8 @@ urlDo = function(method, url, data, headers, callback, context)
     code, body = 200, { nonce = "nonce-1", expiresAt = os.time() + 300 }
   elseif url:find("^https://apps%.control4driversdev%.com/state%?") then
     code, body = 200, { code = "auth-code" }
+  elseif url == constants.TOKEN_ENDPOINT and tokenStatus ~= 200 then
+    code, body = tokenStatus, { error = "invalid_grant" }
   elseif url == constants.TOKEN_ENDPOINT then
     code, body = 200, { access_token = "access-1", refresh_token = "refresh-1", expires_in = 3600 }
   elseif url == constants.API_BASE .. "/api/v2/Thermostat" and method == "GET" then
@@ -115,6 +118,17 @@ package.preload["cloud-client-byte"] = function()
   return {}
 end
 require("lib.drivercentral").PRODUCT_ID = 999
+
+local pushes = {}
+ShimSetDevices({ [81] = { driverFileName = "control4_agent_notification.c4i", deviceName = "Push" } })
+local sendToDevice = C4.SendToDevice
+function C4:SendToDevice(id, command, params)
+  if command == "SEND_NOTIFICATION" then
+    table.insert(pushes, { id = id, params = params })
+    return
+  end
+  return sendToDevice(self, id, command, params)
+end
 
 dofile(DRIVER)
 OnDriverInit()
@@ -309,7 +323,14 @@ local auth = lastSend("authStatus")
 T.eq("on bind, to that binding", auth and auth.idBinding, bindingId)
 T.eq("linked", auth and auth.params.LINKED, "true")
 
+T.eq("setup and an expired replacement link stay quiet", #pushes, 0)
+local now = realTime()
+os.time = function(t)
+  return t and realTime(t) or now
+end
+
 T.section("Unlink Account signs out and stops polling")
+ShimPersistLand()
 EC.Unlink_Account()
 T.eq("Account Status", props["Account Status"], "Signed out")
 T.eq("polling stops", timers.NuheatPoll, nil)
@@ -321,6 +342,9 @@ T.truthy(
   TC.ACCOUNT_LINKED("ACCOUNT_LINKED", { VALUE = "Not Linked", LOGIC = "EQUAL" })
 )
 
+T.eq("manual unlink sends no push", #pushes, 0)
+T.eq("manual unlink starts no timer", timers.NuheatLinkReminder, nil)
+
 T.section("Get Link pressed in the app starts a sign-in")
 requests = {}
 RFP.linkAccount(bindingId, "linkAccount", {})
@@ -328,6 +352,138 @@ T.truthy("a state is registered", lastRequest("POST", "control4driversdev%.com/s
 auth = lastSend("authStatus")
 T.contains("the companion gets the link", auth and auth.params.LINK, constants.AUTH_ENDPOINT)
 T.eq("still unlinked", auth and auth.params.LINKED, "false")
+
+local function restartAccount()
+  OnDriverDestroyed()
+  T.eq("timer stopped", timers.NuheatLinkReminder, nil)
+  ShimPersistLand()
+  package.loaded["lib.persist"] = nil
+  dofile(DRIVER)
+  OnDriverInit()
+  ShimLateInit()
+end
+
+T.section("an expired link while a stored sign-in retries is not a rejection")
+timers.OAuth_Nuheat_Timer_CheckState.callback()
+restartAccount()
+tokenStatus = 503
+timers.OAuth_Nuheat_Timer_InitWithToken.callback()
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_GetCodeStatusExpired.callback()
+T.eq("stored sign-in still pending", props["Account Status"], "Signing in...")
+T.eq("no push while retrying", #pushes, 0)
+T.eq("no reminder while retrying", timers.NuheatLinkReminder, nil)
+
+T.section("one push on rejection and one every 24 hours across restarts")
+tokenStatus = 400
+timers.OAuth_Nuheat_Timer_RefreshToken.callback()
+T.eq("one push", #pushes, 1)
+T.eq("project push agent", pushes[1].id, 81)
+T.eq("account identified", pushes[1].params.SUBJECT, "Test Device account disconnected")
+T.contains("recovery instructions", pushes[1].params.MESSAGE, "Get Link")
+T.eq("daily", timers.NuheatLinkReminder.delay, ONE_DAY)
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_GetCodeStatusExpired.callback()
+T.eq("failed re-link stays quiet", #pushes, 1)
+now = now + 3600
+restartAccount()
+T.eq("no restart push", #pushes, 1)
+T.eq("remaining delay", timers.NuheatLinkReminder.delay, 23 * ONE_HOUR)
+now = now + 23 * 3600
+timers.NuheatLinkReminder.callback()
+T.eq("second push", #pushes, 2)
+T.eq("next day scheduled", timers.NuheatLinkReminder.delay, ONE_DAY)
+tokenStatus = 200
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_CheckState.callback()
+T.eq("relink cancels timer", timers.NuheatLinkReminder, nil)
+ShimPersistLand()
+T.eq("relink clears deadline", PersistGetValue("NuheatLinkReminder"), nil)
+
+T.section("manual unlink cancels reminders after a rejected refresh")
+tokenStatus = 400
+timers.OAuth_Nuheat_Timer_RefreshToken.callback()
+T.eq("a new rejection sends a push", #pushes, 3)
+EC.Unlink_Account()
+T.eq("unlink stays quiet", #pushes, 3)
+T.eq("unlink cancels timer", timers.NuheatLinkReminder, nil)
+ShimPersistLand()
+T.eq("unlink clears deadline", PersistGetValue("NuheatLinkReminder"), nil)
+
+T.section("Nuheat rejects a stored sign-in on startup without a push agent")
+tokenStatus = 200
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_CheckState.callback()
+restartAccount()
+ShimSetDevices({})
+tokenStatus = 400
+timers.OAuth_Nuheat_Timer_InitWithToken.callback()
+T.eq("missing agent keeps daily schedule", timers.NuheatLinkReminder.delay, ONE_DAY)
+ShimSetDevices({ [82] = { driverFileName = "control4_agent_notification.c4i", deviceName = "Push" } })
+now = now + 86400
+timers.NuheatLinkReminder.callback()
+T.eq("next day finds the new agent", pushes[4].id, 82)
+
+T.section("reminders end a week after the first push")
+for _ = 1, 6 do
+  now = now + 86400
+  timers.NuheatLinkReminder.callback()
+end
+T.eq("one push, then seven daily", #pushes, 10)
+T.eq("then no timer", timers.NuheatLinkReminder, nil)
+restartAccount()
+T.eq("nor one after a restart", timers.NuheatLinkReminder, nil)
+
+--- Link the account, then have Nuheat refuse its next refresh.
+local function rejectSignIn()
+  tokenStatus = 200
+  EC.Link_Account()
+  timers.OAuth_Nuheat_Timer_CheckState.callback()
+  ShimPersistLand()
+  tokenStatus = 400
+  timers.OAuth_Nuheat_Timer_RefreshToken.callback()
+end
+
+T.section("a controller off for days sends one push, and a clock set back waits a day at most")
+rejectSignIn()
+T.eq("a push", #pushes, 11)
+T.eq("Account Status says so in plain words", props["Account Status"], "Nuheat refused the sign-in")
+now = now + 4 * 86400
+restartAccount()
+T.eq("one for the days missed", #pushes, 12)
+now = now - 30 * 86400
+restartAccount()
+T.eq("none when the clock goes back", #pushes, 12)
+T.eq("the next a day away", timers.NuheatLinkReminder.delay, ONE_DAY)
+now = now + 86400
+timers.NuheatLinkReminder.callback()
+T.eq("and it is sent", #pushes, 13)
+
+T.section("Sign-in Reminders off sends nothing")
+local function reminders()
+  return lastSend("authStatus").params.REMINDERS
+end
+Properties["Sign-in Reminders"] = "On"
+RFP.setReminders(bindingId, "setReminders", { ON = "false" })
+T.eq("turned off in the app: the property", props["Sign-in Reminders"], "Off")
+T.eq("the reminders under way stop", timers.NuheatLinkReminder, nil)
+restartAccount()
+T.eq("and stay stopped", timers.NuheatLinkReminder, nil)
+Properties["Sign-in Reminders"] = "Off"
+rejectSignIn()
+T.eq("a rejection is quiet", #pushes, 13)
+T.eq("with no timer", timers.NuheatLinkReminder, nil)
+T.eq("the companions are told", reminders(), "false")
+RFP.setReminders(bindingId, "setReminders", { ON = "true" })
+T.eq("turned on in the app: the property", props["Sign-in Reminders"], "On")
+T.eq("the companions are told", reminders(), "true")
+T.eq("no push for the sign-in already lost", #pushes, 13)
+rejectSignIn()
+T.eq("the next one is pushed", #pushes, 14)
+EC.Reset_Driver({ ["Are You Sure?"] = "Yes" })
+T.eq("reset cancels active reminders", timers.NuheatLinkReminder, nil)
+T.eq("reset stays quiet", #pushes, 14)
+os.time = realTime
 
 T.section("a build without secrets says so")
 constants.CLIENT_ID = "__NUHEAT_CLIENT_ID__"

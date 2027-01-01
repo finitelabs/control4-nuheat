@@ -18,6 +18,20 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Removed
 -->
 
+## Unreleased
+
+### Added
+
+- Added a Sign-in Reminders setting in Composer and Extras, On by default, which
+  sends the homeowner a push notification on how to sign in again when Nuheat
+  ends the sign-in, then one a day for up to a week. Turn it Off in a project
+  that already sends one from the Account Not Linked event.
+
+### Fixed
+
+- Fixed Account Status showing an error code instead of saying that Nuheat
+  refused the sign-in.
+
 ## v20261229 - 2026-12-29
 
 ### Added

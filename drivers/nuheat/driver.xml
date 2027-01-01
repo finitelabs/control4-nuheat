@@ -96,6 +96,15 @@
         <readonly>false</readonly>
       </property>
       <property>
+        <name>Sign-in Reminders</name>
+        <type>LIST</type>
+        <items>
+          <item>Off</item>
+          <item>On</item>
+        </items>
+        <default>On</default>
+      </property>
+      <property>
         <name>Driver</name>
         <type>LABEL</type>
         <default>Driver Settings</default>

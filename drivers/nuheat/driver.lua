@@ -18,6 +18,7 @@ require("drivers-common-public.global.timer")
 JSON = require("JSON")
 
 local log = require("lib.logging")
+local persist = require("lib.persist")
 local bindings = require("lib.bindings")
 local companions = require("lib.companions")
 local embedded = require("lib.embedded")
@@ -117,7 +118,12 @@ local gAuth = { linked = false, status = "Not linked", link = "" }
 --- Send the link state to one binding's companion, or to every thermostat binding.
 --- @param bindingId integer|nil
 local function pushAuth(bindingId)
-  local params = { LINKED = tostring(gAuth.linked), STATUS = gAuth.status, LINK = gAuth.link }
+  local params = {
+    LINKED = tostring(gAuth.linked),
+    STATUS = gAuth.status,
+    LINK = gAuth.link,
+    REMINDERS = tostring(Properties["Sign-in Reminders"] ~= "Off"),
+  }
   if bindingId then
     SendToProxy(bindingId, CMD.AUTH_STATUS, params)
     return
@@ -385,9 +391,83 @@ end
 --- @type boolean|nil
 local gWasLinked = nil
 
+-- ─── Sign-in reminders ─────────────────────────────────────────────────────
+
+--- The reminders' timer, and the persist key of those still owed.
+local REMINDER = "NuheatLinkReminder"
+--- Days of reminders after the first push.
+local REMINDER_DAYS = 7
+local DAY_S = ONE_DAY / ONE_SECOND
+
+--- Reminders still owed.
+--- @class NuheatReminder
+--- @field due integer os.time() of the next push.
+--- @field left integer Pushes left to send.
+
+--- Stop the reminders and forget any still owed.
+local function clearReminder()
+  CancelTimer(REMINDER)
+  persist:delete(REMINDER)
+end
+
+--- Ask the Push Notification agent to tell the homeowner how to sign in again.
+local function sendReminder()
+  local id = tonumber((next(C4:GetDevicesByC4iName("control4_agent_notification.c4i") or {})))
+  if not id then
+    log:warn("Cannot send a sign-in reminder: the project has no Push Notification agent")
+    return
+  end
+  SendToDevice(id, "SEND_NOTIFICATION", {
+    SUBJECT = C4:GetDeviceData(C4:GetDeviceID(), "name") .. " account disconnected",
+    MESSAGE = "To sign in again, open a Nuheat thermostat in Control4, go to Extras and press Get Link. "
+      .. "Then type the link it shows into a web browser.",
+    SEVERITY = 2,
+    CATEGORY = 2,
+    ADD_TIMESTAMP = 1,
+  })
+end
+
+--- Send the reminder that is due and wait for the next. Days the controller was off count as one.
+local function scheduleReminder()
+  --- @type NuheatReminder|nil
+  local reminder = persist:get(REMINDER)
+  if not reminder then
+    return
+  end
+  local now = os.time()
+  local send = reminder.due <= now
+  if send then
+    reminder.left = reminder.left - 1
+    reminder.due = now + DAY_S
+  end
+  -- A deadline saved while the clock ran ahead is never more than a day away.
+  reminder.due = math.min(reminder.due, now + DAY_S)
+  if reminder.left > 0 then
+    persist:set(REMINDER, reminder)
+    SetTimer(REMINDER, (reminder.due - now) * ONE_SECOND, scheduleReminder)
+  else
+    clearReminder()
+  end
+  if send then
+    sendReminder()
+  end
+end
+
+--- Nuheat ended the sign-in: remind now, then daily for REMINDER_DAYS.
+local function startReminder()
+  if Properties["Sign-in Reminders"] == "Off" then
+    return
+  end
+  persist:set(REMINDER, { due = os.time(), left = 1 + REMINDER_DAYS })
+  scheduleReminder()
+end
+
+-- ─── Link state ────────────────────────────────────────────────────────────
+
 --- @param authenticated boolean
 --- @param reason string|nil
-local function onAuthChanged(authenticated, reason)
+--- @param rejected? boolean Whether Nuheat refused the sign-in, not a sign-out or a link left unused.
+local function onAuthChanged(authenticated, reason, rejected)
   -- A sign-in or refresh already in flight when the gate stopped the account changes nothing until a license is back.
   if not licensed() then
     return
@@ -396,13 +476,18 @@ local function onAuthChanged(authenticated, reason)
   pushAuth()
   -- A stored sign-in restored at start-up is not news; a first link, a recovery
   -- and any loss are.
+  local lostLink = not authenticated and gWasLinked ~= false
   if authenticated and gWasLinked == false then
     C4:FireEventByID(EVENT.ACCOUNT_LINKED)
-  elseif not authenticated and gWasLinked ~= false then
+  elseif lostLink then
     C4:FireEventByID(EVENT.ACCOUNT_NOT_LINKED)
   end
   gWasLinked = authenticated
   if authenticated then
+    -- Every token refresh lands here, and a clear writes to storage.
+    if persist:get(REMINDER) then
+      clearReminder()
+    end
     C4:UpdateProperty("Account Status", "Linked")
     UpdateProperty("Authentication URL", "")
     refreshThermostats()
@@ -417,6 +502,9 @@ local function onAuthChanged(authenticated, reason)
   end
   gState.devices = {}
   gListed = false
+  if lostLink and rejected then
+    startReminder()
+  end
 end
 
 --- @param link string
@@ -429,6 +517,9 @@ local function onLink(link)
   elseif gAuth.linked then
     gAuth.status = "Linked"
     C4:UpdateProperty("Account Status", "Linked")
+  elseif gWasLinked == nil then
+    gAuth.status = "Signing in..."
+    C4:UpdateProperty("Account Status", gAuth.status)
   end
   pushAuth()
 end
@@ -499,12 +590,14 @@ local function startAccount()
     -- Companions keep the last state they were sent, which an update or a
     -- removed sign-in can leave saying Linked.
     pushAuth()
+    scheduleReminder()
   end
 end
 
 --#ifdef DRIVERCENTRAL
 --- The license gate stopped the account: nothing reaches Nuheat and the thermostats go offline until a license is back.
 local function stopAccount()
+  CancelTimer(REMINDER)
   stopPolling()
   CancelTimer("NuheatReadback")
   client:stop()
@@ -570,6 +663,7 @@ OnDriverLateInit = diagnostics:wrapLateInit(OnDriverLateInit)
 --#endif
 
 function OnDriverDestroyed()
+  CancelTimer(REMINDER)
   stopPolling()
   CancelTimer("UpdateCheck")
   CancelTimer("NuheatReadback")
@@ -588,6 +682,16 @@ function OPC.Authentication_URL(propertyValue)
   if propertyValue ~= gAuth.link then
     UpdateProperty("Authentication URL", gAuth.link)
   end
+end
+
+function OPC.Sign_in_Reminders(propertyValue)
+  if not gInitialized then
+    return
+  end
+  if propertyValue == "Off" then
+    clearReminder()
+  end
+  pushAuth()
 end
 
 function OPC.Driver_Version(_v)
@@ -716,6 +820,12 @@ function RFP.linkAccount(idBinding)
   EC.Link_Account()
 end
 
+--- A customer turned Sign-in Reminders on or off in a thermostat's extras.
+function RFP.setReminders(idBinding, _strCommand, tParams)
+  log:trace("RFP.setReminders(%s, %s)", idBinding, tParams)
+  UpdateProperty("Sign-in Reminders", toboolean((tParams or {}).ON) and "On" or "Off", true)
+end
+
 -- ─── Actions (EC dispatch) ─────────────────────────────────────────────────
 
 function EC.Link_Account()
@@ -732,6 +842,7 @@ end
 
 function EC.Unlink_Account()
   log:trace("EC.Unlink_Account()")
+  clearReminder()
   client:unlink()
 end
 
@@ -761,6 +872,7 @@ function EC.Reset_Driver(tParams)
     companions:reset()
     gState.devices = {}
     gOffered = {}
+    clearReminder()
     client:unlink()
     --#ifdef DRIVERCENTRAL
     UpdateProperty("Cloud Monitoring", "Enabled", true)
