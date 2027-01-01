@@ -43,6 +43,8 @@ require("nuheat.client")
 local requests = {}
 local thermostats = { THERMOSTAT }
 local tokenStatus, stateStatus = 200, 200
+--- While a table, token responses wait in it instead of arriving.
+local heldTokens = nil
 local apiStatus, apiHeaders = 200, {}
 urlDo = function(method, url, data, headers, callback, context)
   table.insert(requests, { method = method, url = url, data = data, headers = headers })
@@ -59,6 +61,12 @@ urlDo = function(method, url, data, headers, callback, context)
     code, body, responseHeaders = apiStatus, apiStatus == 200 and thermostats or nil, apiHeaders
   elseif url:find("^" .. constants.API_BASE:gsub("%p", "%%%0") .. "/api/v2/Mode/") and method == "PUT" then
     code = 204
+  end
+  if heldTokens and url == constants.TOKEN_ENDPOINT then
+    table.insert(heldTokens, function()
+      callback(nil, code, responseHeaders, body, context, url)
+    end)
+    return
   end
   callback(nil, code, responseHeaders, body, context, url)
 end
@@ -355,14 +363,6 @@ T.eq("Account Status says why", props["Account Status"], "Control4's sign-in ser
 auth = lastSend("authStatus")
 T.eq("and so do the companions", auth and auth.params.STATUS, "Control4's sign-in service refused the link")
 
-T.section("Get Link pressed in the app starts a sign-in")
-requests = {}
-RFP.linkAccount(bindingId, "linkAccount", {})
-T.truthy("a state is registered", lastRequest("POST", "control4driversdev%.com/state$"))
-auth = lastSend("authStatus")
-T.contains("the companion gets the link", auth and auth.params.LINK, constants.AUTH_ENDPOINT)
-T.eq("still unlinked", auth and auth.params.LINKED, "false")
-
 local function restartAccount()
   OnDriverDestroyed()
   T.eq("timer stopped", timers.NuheatLinkReminder, nil)
@@ -372,6 +372,32 @@ local function restartAccount()
   OnDriverInit()
   ShimLateInit()
 end
+
+T.section("Unlink Account while the sign-in is being renewed stays unlinked")
+EC.Link_Account()
+timers.OAuth_Nuheat_Timer_CheckState.callback()
+T.eq("linked", props["Account Status"], "Linked")
+ShimPersistLand()
+heldTokens = {}
+timers.OAuth_Nuheat_Timer_RefreshToken.callback()
+T.eq("a renewal is on its way", #heldTokens, 1)
+EC.Unlink_Account()
+local renewal = heldTokens[1]
+heldTokens = nil
+renewal()
+ShimPersistLand()
+T.eq("Account Status", props["Account Status"], "Signed out")
+T.eq("nothing polls", timers.NuheatPoll, nil)
+restartAccount()
+T.contains("nor after a restart", props["Account Status"], "Link Account")
+
+T.section("Get Link pressed in the app starts a sign-in")
+requests = {}
+RFP.linkAccount(bindingId, "linkAccount", {})
+T.truthy("a state is registered", lastRequest("POST", "control4driversdev%.com/state$"))
+auth = lastSend("authStatus")
+T.contains("the companion gets the link", auth and auth.params.LINK, constants.AUTH_ENDPOINT)
+T.eq("still unlinked", auth and auth.params.LINKED, "false")
 
 T.section("an expired link while a stored sign-in retries is not a rejection")
 timers.OAuth_Nuheat_Timer_CheckState.callback()

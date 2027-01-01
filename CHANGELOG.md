@@ -24,6 +24,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Fixed Account Status still asking to open a sign-in link after Control4's
   sign-in service refused it. It now says the link was refused.
+- Fixed Unlink Account linking the account again when the driver was renewing
+  its sign-in at that moment
+- Fixed a new sign-in being lost when Nuheat refused the old one just after it
 
 ## v20270101 - 2027-01-01
 
