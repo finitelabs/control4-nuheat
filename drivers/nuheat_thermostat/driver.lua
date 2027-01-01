@@ -47,7 +47,8 @@ local gDevice = nil
 --- Whether the thermostat has reported since the last load, bind or loss.
 local gConnected = false
 --- The account's link state, shown in the Nuheat Account extras.
---- @type { linked: boolean, status: string, link: string }
+--- `reminders` is nil until the account tells it.
+--- @type { linked: boolean, status: string, link: string, reminders: boolean|nil }
 local gAuth = { linked = false, status = WAITING_FOR_ACCOUNT, link = "" }
 
 --- The thermostat beyond driver.xml: heat-only, on the heat setpoint, holding through the device's own schedule
@@ -75,6 +76,8 @@ function Adapter:send(cmd)
   if cmd.kind == "extra" then
     if cmd.extra.id == "LinkNuheatAccount" then
       SendToProxy(ACCOUNT_BINDING, constants.CMD.LINK_ACCOUNT, {})
+    elseif cmd.extra.id == "NuheatReminders" then
+      SendToProxy(ACCOUNT_BINDING, constants.CMD.SET_REMINDERS, { ON = tostring(toboolean(cmd.extra.value)) })
     end
     return
   end
@@ -104,21 +107,26 @@ local thermostat = Thermostat.new(setmetatable({}, Adapter), {
       objects = {
         { type = "text", id = "NuheatAccountStatus", label = "Nuheat Account" },
         { type = "button", id = "LinkNuheatAccount", label = "Link Nuheat Account", buttontext = "Get Link" },
-        { type = "text", id = "NuheatAuthLink", label = "Open this link to sign in" },
+        { type = "text", id = "NuheatAuthLink", label = "Type this link into a web browser" },
+        { type = "switch", id = "NuheatReminders", label = "Sign-in Reminders" },
       },
     },
   },
 })
 
 --- Show the account's link state, connected or not: the status always, Get Link while unlinked, and the link
---- while one waits to be opened.
+--- while one waits to be opened. Sign-in Reminders hides until the account gives its setting.
 local function showAuth()
-  local linked, link = gAuth.linked, gAuth.link
+  local linked, link, reminders = gAuth.linked, gAuth.link, gAuth.reminders
   thermostat:show({
-    extras = { NuheatAccountStatus = gAuth.status, NuheatAuthLink = link },
+    extras = { NuheatAccountStatus = gAuth.status, NuheatAuthLink = link, NuheatReminders = reminders == true },
     -- Get Link hides while a link waits. The link and the state behind it expire together, and the account then
     -- clears the link, so the button comes back with it.
-    hidden = { LinkNuheatAccount = linked or link ~= "", NuheatAuthLink = linked or link == "" },
+    hidden = {
+      LinkNuheatAccount = linked or link ~= "",
+      NuheatAuthLink = linked or link == "",
+      NuheatReminders = reminders == nil,
+    },
     message = linked and "" or NOT_LINKED_MESSAGE,
   })
 end
@@ -193,7 +201,12 @@ function RFP.authStatus(idBinding, _strCommand, tParams)
     return
   end
   tParams = tParams or {}
-  gAuth = { linked = toboolean(tParams.LINKED), status = tParams.STATUS or "", link = tParams.LINK or "" }
+  gAuth = {
+    linked = toboolean(tParams.LINKED),
+    status = tParams.STATUS or "",
+    link = tParams.LINK or "",
+    reminders = tParams.REMINDERS and toboolean(tParams.REMINDERS),
+  }
   showAuth()
 end
 

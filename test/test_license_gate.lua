@@ -34,6 +34,7 @@ end
 
 -- Control4's redirect service, Nuheat's identity server and the OpenAPI, answering at once.
 local requests = {}
+local refused = false
 urlDo = function(method, url, _data, _headers, callback, context)
   requests[#requests + 1] = { method = method, url = url }
   local code, body = 404, nil
@@ -41,6 +42,8 @@ urlDo = function(method, url, _data, _headers, callback, context)
     code, body = 200, { nonce = "nonce-1", expiresAt = os.time() + 300 }
   elseif url:find("^https://apps%.control4driversdev%.com/state%?") then
     code, body = 200, { code = "auth-code" }
+  elseif url == constants.TOKEN_ENDPOINT and refused then
+    code, body = 400, { error = "invalid_grant" }
   elseif url == constants.TOKEN_ENDPOINT then
     code, body = 200, { access_token = "access-1", refresh_token = "refresh-1", expires_in = 3600 }
   elseif url == constants.API_BASE .. "/api/v2/Thermostat" and method == "GET" then
@@ -117,6 +120,21 @@ C4.GetDriverConfigInfo = function(_, key)
 end
 C4.GetVersionInfo = function()
   return { version = "4.3.0" }
+end
+local pushes = 0
+local getDevicesByC4iName, sendToDevice = C4.GetDevicesByC4iName, C4.SendToDevice
+C4.GetDevicesByC4iName = function(self, name)
+  if name == "control4_agent_notification.c4i" then
+    return { [81] = "Push Notification" }
+  end
+  return getDevicesByC4iName(self, name)
+end
+C4.SendToDevice = function(self, id, command, ...)
+  if command == "SEND_NOTIFICATION" then
+    pushes = pushes + 1
+    return
+  end
+  return sendToDevice(self, id, command, ...)
 end
 local events = 0
 C4.FireEventByID = function()
@@ -278,6 +296,25 @@ do
   T.eq("the stored token is refreshed", count("POST", "connect/token") > tokens, true)
   T.eq("polling again", timers.NuheatPoll ~= nil, true)
   T.eq("no Account Linked or Not Linked event fires", events, eventsBefore)
+end
+
+T.section("Sign-in reminders wait for a license")
+do
+  load({ AC = 1, AS = "License Activated" })
+  link()
+  refused = true
+  fire("OAuth_Nuheat_Timer_RefreshToken")
+  refused = false
+  T.eq("a push when Nuheat ends the sign-in", pushes, 1)
+  T.eq("and a reminder a day later", timers.NuheatLinkReminder ~= nil, true)
+  cloud.answer = { AC = 0, AS = "Trial Expired" }
+  tick(30)
+  T.eq("none without a license", timers.NuheatLinkReminder, nil)
+  cloud.answer = { AC = 1, AS = "License Activated" }
+  cloud.say(cloud.answer)
+  T.eq("waiting again with one", timers.NuheatLinkReminder ~= nil, true)
+  T.eq("and no extra push", pushes, 1)
+  EC.Unlink_Account()
 end
 
 T.section("While the license gate holds the account stopped, Add Thermostats adds nothing")

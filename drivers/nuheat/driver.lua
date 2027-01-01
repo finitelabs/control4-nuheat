@@ -118,7 +118,12 @@ local gAuth = { linked = false, status = "Not linked", link = "" }
 --- Send the link state to one binding's companion, or to every thermostat binding.
 --- @param bindingId integer|nil
 local function pushAuth(bindingId)
-  local params = { LINKED = tostring(gAuth.linked), STATUS = gAuth.status, LINK = gAuth.link }
+  local params = {
+    LINKED = tostring(gAuth.linked),
+    STATUS = gAuth.status,
+    LINK = gAuth.link,
+    REMINDERS = tostring(Properties["Sign-in Reminders"] ~= "Off"),
+  }
   if bindingId then
     SendToProxy(bindingId, CMD.AUTH_STATUS, params)
     return
@@ -385,53 +390,83 @@ end
 --- change after start-up, false when start-up found no stored sign-in.
 --- @type boolean|nil
 local gWasLinked = nil
-local REMINDER = "NuheatLinkReminder"
 
+-- ─── Sign-in reminders ─────────────────────────────────────────────────────
+
+--- The reminders' timer, and the persist key of those still owed.
+local REMINDER = "NuheatLinkReminder"
+--- Days of reminders after the first push.
+local REMINDER_DAYS = 7
+local DAY_S = ONE_DAY / ONE_SECOND
+
+--- Reminders still owed.
+--- @class NuheatReminder
+--- @field due integer os.time() of the next push.
+--- @field left integer Pushes left to send.
+
+--- Stop the reminders and forget any still owed.
 local function clearReminder()
   CancelTimer(REMINDER)
   persist:delete(REMINDER)
 end
 
+--- Ask the Push Notification agent to tell the homeowner how to sign in again.
 local function sendReminder()
-  local agents = C4:GetDevicesByC4iName("control4_agent_notification.c4i")
-  local agent = type(agents) == "table" and next(agents)
-  local id = tonumber(agent)
+  local id = tonumber((next(C4:GetDevicesByC4iName("control4_agent_notification.c4i") or {})))
   if not id then
-    log:warn("Cannot send Nuheat reminder: no Push Notification agent")
+    log:warn("Cannot send a sign-in reminder: the project has no Push Notification agent")
     return
   end
-  local name = C4:GetDeviceData(C4:GetDeviceID(), "name")
-  local subject = IsEmpty(name) and "Nuheat" or name
   SendToDevice(id, "SEND_NOTIFICATION", {
-    SUBJECT = subject .. " account disconnected",
-    MESSAGE = "Open a Nuheat thermostat in Control4 and select Extras > Get Link to sign in again.",
+    SUBJECT = C4:GetDeviceData(C4:GetDeviceID(), "name") .. " account disconnected",
+    MESSAGE = "To sign in again, open a Nuheat thermostat in Control4, go to Extras and press Get Link. "
+      .. "Then type the link it shows into a web browser.",
     SEVERITY = 2,
     CATEGORY = 2,
     ADD_TIMESTAMP = 1,
   })
 end
 
--- Keep the deadline across Director restarts. A missed day warrants one push.
+--- Send the reminder that is due and wait for the next. Days the controller was off count as one.
 local function scheduleReminder()
-  if gAuth.linked or not licensed() then
+  --- @type NuheatReminder|nil
+  local reminder = persist:get(REMINDER)
+  if not reminder then
     return
   end
   local now = os.time()
-  local due = tonumber(persist:get(REMINDER)) or now
-  local send = due <= now
+  local send = reminder.due <= now
   if send then
-    due = now + ONE_DAY / ONE_SECOND
-    persist:set(REMINDER, due)
+    reminder.left = reminder.left - 1
+    reminder.due = now + DAY_S
   end
-  SetTimer(REMINDER, math.min(ONE_DAY, (due - now) * ONE_SECOND), scheduleReminder)
+  -- A deadline saved while the clock ran ahead is never more than a day away.
+  reminder.due = math.min(reminder.due, now + DAY_S)
+  if reminder.left > 0 then
+    persist:set(REMINDER, reminder)
+    SetTimer(REMINDER, (reminder.due - now) * ONE_SECOND, scheduleReminder)
+  else
+    clearReminder()
+  end
   if send then
     sendReminder()
   end
 end
 
+--- Nuheat ended the sign-in: remind now, then daily for REMINDER_DAYS.
+local function startReminder()
+  if Properties["Sign-in Reminders"] == "Off" then
+    return
+  end
+  persist:set(REMINDER, { due = os.time(), left = 1 + REMINDER_DAYS })
+  scheduleReminder()
+end
+
+-- ─── Link state ────────────────────────────────────────────────────────────
+
 --- @param authenticated boolean
 --- @param reason string|nil
---- @param rejected? boolean
+--- @param rejected? boolean Whether Nuheat refused the sign-in, not a sign-out or a link left unused.
 local function onAuthChanged(authenticated, reason, rejected)
   -- A sign-in or refresh already in flight when the gate stopped the account changes nothing until a license is back.
   if not licensed() then
@@ -449,6 +484,7 @@ local function onAuthChanged(authenticated, reason, rejected)
   end
   gWasLinked = authenticated
   if authenticated then
+    -- Every token refresh lands here, and a clear writes to storage.
     if persist:get(REMINDER) then
       clearReminder()
     end
@@ -467,7 +503,7 @@ local function onAuthChanged(authenticated, reason, rejected)
   gState.devices = {}
   gListed = false
   if lostLink and rejected then
-    scheduleReminder()
+    startReminder()
   end
 end
 
@@ -554,9 +590,7 @@ local function startAccount()
     -- Companions keep the last state they were sent, which an update or a
     -- removed sign-in can leave saying Linked.
     pushAuth()
-    if persist:get(REMINDER) then
-      scheduleReminder()
-    end
+    scheduleReminder()
   end
 end
 
@@ -648,6 +682,16 @@ function OPC.Authentication_URL(propertyValue)
   if propertyValue ~= gAuth.link then
     UpdateProperty("Authentication URL", gAuth.link)
   end
+end
+
+function OPC.Sign_in_Reminders(propertyValue)
+  if not gInitialized then
+    return
+  end
+  if propertyValue == "Off" then
+    clearReminder()
+  end
+  pushAuth()
 end
 
 function OPC.Driver_Version(_v)
@@ -774,6 +818,12 @@ end
 function RFP.linkAccount(idBinding)
   log:trace("RFP.linkAccount(%s)", idBinding)
   EC.Link_Account()
+end
+
+--- A customer turned Sign-in Reminders on or off in a thermostat's extras.
+function RFP.setReminders(idBinding, _strCommand, tParams)
+  log:trace("RFP.setReminders(%s, %s)", idBinding, tParams)
+  UpdateProperty("Sign-in Reminders", toboolean((tParams or {}).ON) and "On" or "Off", true)
 end
 
 -- ─── Actions (EC dispatch) ─────────────────────────────────────────────────

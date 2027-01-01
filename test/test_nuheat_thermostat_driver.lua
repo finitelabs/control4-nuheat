@@ -96,8 +96,12 @@ do
   local function handOver(d)
     ReceivedFromProxy(ACCOUNT, "updateThermostat", { JSON = JSON:encode(d) })
   end
-  local function auth(linked, status, link)
-    ReceivedFromProxy(ACCOUNT, "authStatus", { LINKED = tostring(linked), STATUS = status, LINK = link or "" })
+  local function auth(linked, status, link, reminders)
+    ReceivedFromProxy(
+      ACCOUNT,
+      "authStatus",
+      { LINKED = tostring(linked), STATUS = status, LINK = link or "", REMINDERS = reminders }
+    )
   end
 
   --- The attributes of the object with `id` in an extras XML string.
@@ -222,6 +226,20 @@ do
   proxied = {}
   ReceivedFromProxy(PROXY, "THERMOSTAT_EXTRA_LinkNuheatAccount", {})
   T.eq("over the account binding", sentTo(ACCOUNT), { "linkAccount" })
+
+  T.section("Sign-in Reminders is the account's setting, shown and changed in the extras")
+  T.contains("hidden until the account gives it", object(state, "NuheatReminders"), 'hidden="True"')
+  auth(true, "Linked", "", "true")
+  state = last(PROXY, "EXTRAS_STATE_CHANGED").XML
+  T.contains("shown", object(state, "NuheatReminders"), 'hidden="False"')
+  T.contains("on", object(state, "NuheatReminders"), 'value="true"')
+  proxied = {}
+  ReceivedFromProxy(PROXY, "THERMOSTAT_EXTRA_NuheatReminders", { value = "false" })
+  T.eq("turned off: the account is told", last(ACCOUNT, "setReminders"), { ON = "false" })
+  auth(true, "Linked", "", "false")
+  T.contains("off", object(last(PROXY, "EXTRAS_STATE_CHANGED").XML, "NuheatReminders"), 'value="false"')
+  ReceivedFromProxy(PROXY, "THERMOSTAT_EXTRA_NuheatReminders", { value = "True" })
+  T.eq("turned on: the account is told", last(ACCOUNT, "setReminders"), { ON = "true" })
 
   T.section("a thermostat the cloud reports offline")
   handOver(device({ Online = false }))

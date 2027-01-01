@@ -208,17 +208,13 @@ link expires first, run Link Account again for a new one.
 
 Once the thermostats are added, the homeowner can also link the account from the
 Control4 app. While the account isn't linked, each Nuheat thermostat shows "Sign
-in to Nuheat from Extras". They open the thermostat, go to **Extras**, press
-**Get Link**, and open the link it shows.
+in to Nuheat from Extras". They open the thermostat, go to **Extras**, and press
+**Get Link**. The link it shows can't be tapped or copied, so they type it into
+a web browser within ten minutes, sign in to Nuheat, and allow access.
 
-If Nuheat rejects a saved sign-in, the account driver sends a Control4 push
-notification immediately and every 24 hours until you sign in again or run
-**Unlink Account**. The notification identifies the account by its driver name.
-Delivery requires the Push Notification agent and a 4Sight or Connect
-subscription.
-
-If you already programmed a push for **Account Not Linked**, remove that action
-to avoid duplicate alerts.
+If Nuheat ends the sign-in, the driver sends the homeowner a push notification
+with these steps, then one a day for a week until the account is linked again.
+[Sign-in Reminders](#sign-in-reminders--off--on-) turns them off.
 
 ## Driver Setup
 
@@ -267,6 +263,21 @@ the last sign-in failed, as `The sign-in link expired`.
 Displays the link to open to sign in to Nuheat, after you run
 [Link Account](#link-account). Copy it into a browser or send it to the
 homeowner. It is empty the rest of the time.
+
+##### Sign-in Reminders \[ Off | **_On_** \]
+
+When On, the driver sends a push notification when Nuheat ends the sign-in, then
+one a day for a week until the account is linked again. The notification names
+this driver and says how to sign in from the Control4 app. Unlinking the account
+yourself sends none.
+
+Turn it off if the project already sends a notification from the
+[Account Not Linked](#events) event. Turning it off also stops reminders already
+under way. The homeowner can change the same setting from the **Extras** of any
+Nuheat thermostat.
+
+Notifications need the project's Push Notification agent and a 4Sight or Connect
+subscription. The homeowner's Control4 account sets who receives them.
 
 #### Driver Settings
 
@@ -369,9 +380,9 @@ linked until you unlink it or Nuheat ends the sign-in.
 
 #### Unlink Account
 
-Signs out of Nuheat and stops sign-in reminders. The thermostats show offline,
-and their connections and programming stay, so linking the same account again
-brings them back.
+Signs out of Nuheat and stops any sign-in reminders. The thermostats show
+offline, and their connections and programming stay, so linking the same account
+again brings them back.
 
 #### Add Thermostats
 
@@ -437,10 +448,10 @@ account.
 
 ### Events
 
-| Event              | Description                                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Account Linked     | Fires when the driver is linked to a Nuheat account, or links again after losing its sign-in. A reboot doesn't fire it. |
-| Account Not Linked | Fires when Nuheat ends the sign-in, or the account is unlinked. Reminders do not repeat this event.                     |
+| Event              | Description                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Account Linked     | Fires when the driver is linked to a Nuheat account, or links again after losing its sign-in. A reboot doesn't fire it.            |
+| Account Not Linked | Fires when Nuheat ends the sign-in, or the account is unlinked. Sign-in Reminders already tells the homeowner when Nuheat ends it. |
 
 ### Conditionals
 

@@ -222,8 +222,13 @@ while it is Off turns the heat on until the next scheduled event.
 
 While the Nuheat account isn't linked, the thermostat shows "Sign in to Nuheat
 from Extras". To link it from the Control4 app, open the thermostat, go to
-**Extras**, press **Get Link**, open the link in a browser within ten minutes,
-and sign in to Nuheat. Every thermostat on the account then reconnects.
+**Extras**, press **Get Link**, type the link it shows into a web browser within
+ten minutes, and sign in to Nuheat. Every thermostat on the account then
+reconnects.
+
+**Sign-in Reminders**, also in Extras, turns the push notifications about a lost
+sign-in on or off. It is the **Nuheat** driver's setting, so changing it on one
+thermostat changes it on every thermostat on the account.
 
 The first link is made from the **Nuheat** driver, before any thermostat is
 added.

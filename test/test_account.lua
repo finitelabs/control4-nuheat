@@ -423,9 +423,65 @@ ShimSetDevices({ [82] = { driverFileName = "control4_agent_notification.c4i", de
 now = now + 86400
 timers.NuheatLinkReminder.callback()
 T.eq("next day finds the new agent", pushes[4].id, 82)
+
+T.section("reminders end a week after the first push")
+for _ = 1, 6 do
+  now = now + 86400
+  timers.NuheatLinkReminder.callback()
+end
+T.eq("one push, then seven daily", #pushes, 10)
+T.eq("then no timer", timers.NuheatLinkReminder, nil)
+restartAccount()
+T.eq("nor one after a restart", timers.NuheatLinkReminder, nil)
+
+--- Link the account, then have Nuheat refuse its next refresh.
+local function rejectSignIn()
+  tokenStatus = 200
+  EC.Link_Account()
+  timers.OAuth_Nuheat_Timer_CheckState.callback()
+  ShimPersistLand()
+  tokenStatus = 400
+  timers.OAuth_Nuheat_Timer_RefreshToken.callback()
+end
+
+T.section("a controller off for days sends one push, and a clock set back waits a day at most")
+rejectSignIn()
+T.eq("a push", #pushes, 11)
+now = now + 4 * 86400
+restartAccount()
+T.eq("one for the days missed", #pushes, 12)
+now = now - 30 * 86400
+restartAccount()
+T.eq("none when the clock goes back", #pushes, 12)
+T.eq("the next a day away", timers.NuheatLinkReminder.delay, ONE_DAY)
+now = now + 86400
+timers.NuheatLinkReminder.callback()
+T.eq("and it is sent", #pushes, 13)
+
+T.section("Sign-in Reminders off sends nothing")
+local function reminders()
+  return lastSend("authStatus").params.REMINDERS
+end
+Properties["Sign-in Reminders"] = "On"
+RFP.setReminders(bindingId, "setReminders", { ON = "false" })
+T.eq("turned off in the app: the property", props["Sign-in Reminders"], "Off")
+T.eq("the reminders under way stop", timers.NuheatLinkReminder, nil)
+restartAccount()
+T.eq("and stay stopped", timers.NuheatLinkReminder, nil)
+Properties["Sign-in Reminders"] = "Off"
+rejectSignIn()
+T.eq("a rejection is quiet", #pushes, 13)
+T.eq("with no timer", timers.NuheatLinkReminder, nil)
+T.eq("the companions are told", reminders(), "false")
+RFP.setReminders(bindingId, "setReminders", { ON = "true" })
+T.eq("turned on in the app: the property", props["Sign-in Reminders"], "On")
+T.eq("the companions are told", reminders(), "true")
+T.eq("no push for the sign-in already lost", #pushes, 13)
+rejectSignIn()
+T.eq("the next one is pushed", #pushes, 14)
 EC.Reset_Driver({ ["Are You Sure?"] = "Yes" })
 T.eq("reset cancels active reminders", timers.NuheatLinkReminder, nil)
-T.eq("reset stays quiet", #pushes, 4)
+T.eq("reset stays quiet", #pushes, 14)
 os.time = realTime
 
 T.section("a build without secrets says so")

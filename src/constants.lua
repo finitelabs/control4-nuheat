@@ -45,10 +45,14 @@ M.CMD = {
   --- companion → account: push mutated settings object as {JSON=...}
   SET_THERMOSTAT = "setThermostat",
   --- account → companion: link state for the app's extras, as
-  --- { LINKED = "true"|"false", STATUS = text, LINK = sign-in link or "" }
+  --- { LINKED = "true"|"false", STATUS = text, LINK = sign-in link or "",
+  --- REMINDERS = "true"|"false" }
   AUTH_STATUS = "authStatus",
   --- companion → account: a customer pressed Get Link in the app
   LINK_ACCOUNT = "linkAccount",
+  --- companion → account: a customer turned the reminders on or off in the app,
+  --- as { ON = "true"|"false" }
+  SET_REMINDERS = "setReminders",
   --- companion → account: send the thermostat object and the link state again
   REFRESH_THERMOSTAT = "refreshThermostat",
 }

@@ -22,10 +22,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Added
 
-- Added a Control4 push notification when Nuheat rejects a saved sign-in.
-  Reminders repeat daily until you sign in again or run Unlink Account. If you
-  programmed a push for Account Not Linked, remove that action to avoid
-  duplicate alerts.
+- Added a push notification that tells the homeowner how to sign in again when
+  Nuheat ends the sign-in. It repeats daily for a week until the account is
+  linked.
+- Added a Sign-in Reminders setting, On by default, to the Nuheat driver and to
+  each Nuheat Thermostat's Extras. Turn it off in a project that already sends a
+  notification from the Account Not Linked event.
 
 ## v20261229 - 2026-12-29
 
